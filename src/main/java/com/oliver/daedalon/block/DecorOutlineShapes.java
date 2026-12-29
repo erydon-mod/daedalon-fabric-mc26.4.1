@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.Box;
-import net.minecraft.util.shape.BitSetVoxelSet;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.Arrays;
 import java.util.List;
@@ -21,19 +21,19 @@ public final class DecorOutlineShapes {
     private DecorOutlineShapes() {}
 
     public static VoxelShape compact(VoxelShape source) {
-        if (source.isEmpty() || source == VoxelShapes.fullCube()) return source;
+        if (source.isEmpty() || source == Shapes.block()) return source;
         if (source instanceof SculptureVoxelShape fitted && fitted.boxCount() <= MAX_BOXES) return source;
         return CACHE.computeIfAbsent(source, DecorOutlineShapes::build);
     }
 
     private static VoxelShape build(VoxelShape source) {
-        List<Box> boxes = source.getBoundingBoxes();
+        List<AABB> boxes = source.toAabbs();
         if (boxes.size() <= MAX_BOXES) {
             Lattice exact = raster(boxes, new double[][]{boundaries(boxes, 0), boundaries(boxes, 1), boundaries(boxes, 2)});
             VoxelShape outline = exact.cappedShape();
             if (outline != null) return outline;
         }
-        Box bounds = source.getBoundingBox();
+        AABB bounds = source.bounds();
         double longest = Math.max(bounds.maxX - bounds.minX,
                 Math.max(bounds.maxY - bounds.minY, bounds.maxZ - bounds.minZ));
         for (int cells = MAX_CELLS_PER_AXIS; cells > 1; cells--) {
@@ -44,12 +44,12 @@ public final class DecorOutlineShapes {
             VoxelShape outline = candidate.cappedShape();
             if (outline != null) return outline;
         }
-        return VoxelShapes.cuboid(bounds);
+        return Shapes.create(bounds);
     }
 
-    private static double[] boundaries(List<Box> boxes, int axis) {
+    private static double[] boundaries(List<AABB> boxes, int axis) {
         var positions = new TreeSet<Double>();
-        for (Box box : boxes) {
+        for (AABB box : boxes) {
             positions.add(switch (axis) { case 0 -> box.minX; case 1 -> box.minY; default -> box.minZ; });
             positions.add(switch (axis) { case 0 -> box.maxX; case 1 -> box.maxY; default -> box.maxZ; });
         }
@@ -64,15 +64,15 @@ public final class DecorOutlineShapes {
         return positions;
     }
 
-    private static Lattice raster(List<Box> boxes, double[][] positions) {
+    private static Lattice raster(List<AABB> boxes, double[][] positions) {
         int[] size = {positions[0].length - 1, positions[1].length - 1, positions[2].length - 1};
-        var cells = new BitSetVoxelSet(size[0], size[1], size[2]);
-        for (Box box : boxes) {
+        var cells = new BitSetDiscreteVoxelShape(size[0], size[1], size[2]);
+        for (AABB box : boxes) {
             int x0 = firstCell(positions[0], box.minX), x1 = endCell(positions[0], box.maxX);
             int y0 = firstCell(positions[1], box.minY), y1 = endCell(positions[1], box.maxY);
             int z0 = firstCell(positions[2], box.minZ), z1 = endCell(positions[2], box.maxZ);
             for (int x = x0; x < x1; x++) for (int y = y0; y < y1; y++) for (int z = z0; z < z1; z++) {
-                cells.set(x, y, z);
+                cells.fill(x, y, z);
             }
         }
         return new Lattice(cells, size, positions);
@@ -88,10 +88,10 @@ public final class DecorOutlineShapes {
         return index >= 0 ? index : Math.min(positions.length - 1, -index - 1);
     }
 
-    private record Lattice(BitSetVoxelSet cells, int[] size, double[][] positions) {
+    private record Lattice(BitSetDiscreteVoxelShape cells, int[] size, double[][] positions) {
         VoxelShape cappedShape() {
             int[] count = {0};
-            cells.forEachBox((x0, y0, z0, x1, y1, z1) -> count[0]++, true);
+            cells.forAllBoxes((x0, y0, z0, x1, y1, z1) -> count[0]++, true);
             if (count[0] > MAX_BOXES) return null;
             SculptureVoxelShape shape = new SculptureVoxelShape.Geometry(cells, size)
                     .pose(positions[0], positions[1], positions[2]);

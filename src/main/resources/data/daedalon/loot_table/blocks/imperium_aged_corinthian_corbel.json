@@ -10,11 +10,9 @@
           "name": "daedalon:imperium_aged_corinthian_corbel"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

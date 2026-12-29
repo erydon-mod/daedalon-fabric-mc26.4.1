@@ -2,15 +2,15 @@ package com.oliver.daedalon.block;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.chunk.ChunkSection;
-import net.minecraft.world.chunk.WorldChunk;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,34 +19,34 @@ import java.util.Set;
 
 /** Upgrades old Large placements and removes orphaned parts when their chunks become available. */
 public final class LouterionChunkRepair {
-    private static final Map<ServerWorld, RepairQueue> QUEUES = new HashMap<>();
+    private static final Map<ServerLevel, RepairQueue> QUEUES = new HashMap<>();
 
     private LouterionChunkRepair() { }
 
     public static void register() {
-        ServerChunkEvents.CHUNK_LOAD.register(LouterionChunkRepair::queueLoadedChunk);
-        ServerTickEvents.END_WORLD_TICK.register(LouterionChunkRepair::repairAvailable);
-        ServerWorldEvents.UNLOAD.register((server, world) -> QUEUES.remove(world));
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> LouterionChunkRepair.queueLoadedChunk(level, chunk));
+        ServerTickEvents.END_LEVEL_TICK.register(LouterionChunkRepair::repairAvailable);
+        ServerLevelEvents.UNLOAD.register((server, world) -> QUEUES.remove(world));
     }
 
-    private static void queueLoadedChunk(ServerWorld world, WorldChunk chunk) {
+    private static void queueLoadedChunk(ServerLevel world, LevelChunk chunk) {
         RepairQueue queue = QUEUES.get(world);
         if (queue != null) {
-            Set<BlockPos> waiting = queue.waiting.remove(chunk.getPos().toLong());
+            Set<BlockPos> waiting = queue.waiting.remove(chunk.getPos().pack());
             if (waiting != null) queue.ready.addAll(waiting);
         }
-        ChunkSection[] sections = chunk.getSectionArray();
+        LevelChunkSection[] sections = chunk.getSections();
         for (int i = 0; i < sections.length; i++) {
-            ChunkSection section = sections[i];
-            if (section == null || !section.hasAny(LouterionChunkRepair::mayNeedRepair)) continue;
+            LevelChunkSection section = sections[i];
+            if (section == null || !section.maybeHas(LouterionChunkRepair::mayNeedRepair)) continue;
             if (queue == null) queue = QUEUES.computeIfAbsent(world, ignored -> new RepairQueue());
-            int sectionY = world.getBottomY() + i * 16;
+            int sectionY = world.getMinY() + i * 16;
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         if (mayNeedRepair(section.getBlockState(x, y, z))) {
-                            queue.ready.add(new BlockPos(chunk.getPos().getStartX() + x, sectionY + y,
-                                    chunk.getPos().getStartZ() + z));
+                            queue.ready.add(new BlockPos(chunk.getPos().getMinBlockX() + x, sectionY + y,
+                                    chunk.getPos().getMinBlockZ() + z));
                         }
                     }
                 }
@@ -58,29 +58,29 @@ public final class LouterionChunkRepair {
         return LouterionBasinBlock.isLarge(state) || FountainBasinPartBlock.isLouterionPart(state);
     }
 
-    private static void repairAvailable(ServerWorld world) {
+    private static void repairAvailable(ServerLevel world) {
         RepairQueue queue = QUEUES.get(world);
         if (queue == null || queue.ready.isEmpty()) return;
         Set<BlockPos> ready = Set.copyOf(queue.ready);
         queue.ready.clear();
         for (BlockPos pos : ready) {
-            if (!world.isChunkLoaded(pos)) continue;
+            if (!world.hasChunkAt(pos)) continue;
             BlockState state = world.getBlockState(pos);
             if (LouterionBasinBlock.isLarge(state)) {
                 var basin = (LouterionBasinBlock) state.getBlock();
                 basin.occupyParts(world, pos);
-                for (BlockPos offset : basin.geometry.largeOffsets) {
-                    BlockPos target = pos.add(offset);
-                    if (!world.isChunkLoaded(target)) queue.waitFor(target, pos);
+                for (BlockPos relative : basin.geometry.largeOffsets) {
+                    BlockPos target = pos.offset(relative);
+                    if (!world.hasChunkAt(target)) queue.waitFor(target, pos);
                 }
             } else if (FountainBasinPartBlock.isLouterionPart(state)) {
                 BlockPos owner = FountainBasinPartBlock.anchorPos(pos, state);
-                if (!world.isChunkLoaded(owner)) {
+                if (!world.hasChunkAt(owner)) {
                     queue.waitFor(owner, pos);
                 } else if (FountainBasinPartBlock.resolveAnchorPos(world, pos, state) == null) {
-                    BlockState released = state.get(FountainBasinPartBlock.WATERLOGGED)
-                            ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState();
-                    world.setBlockState(pos, released, Block.NOTIFY_LISTENERS | Block.FORCE_STATE | Block.SKIP_DROPS);
+                    BlockState released = state.getValue(FountainBasinPartBlock.WATERLOGGED)
+                            ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                    world.setBlock(pos, released, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
                 }
             }
         }
@@ -91,7 +91,7 @@ public final class LouterionChunkRepair {
         private final Map<Long, Set<BlockPos>> waiting = new HashMap<>();
 
         private void waitFor(BlockPos unloaded, BlockPos repair) {
-            waiting.computeIfAbsent(ChunkPos.toLong(unloaded), ignored -> new HashSet<>()).add(repair);
+            waiting.computeIfAbsent(ChunkPos.pack(unloaded), ignored -> new HashSet<>()).add(repair);
         }
     }
 }

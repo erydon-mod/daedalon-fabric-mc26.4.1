@@ -1,13 +1,14 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.PanelBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Direction;
 
 /** Cached orientation/size transforms; all finishes and mounts reuse one mesh. */
-final class PanelMeshTransform implements RenderContext.QuadTransform {
+final class PanelMeshTransform implements QuadTransform {
     private static final PanelMeshTransform[][][] CACHE=new PanelMeshTransform[2][3][4];
     static {
         for (int c=0;c<2;c++) for (int s=1;s<=3;s++) for (int r=0;r<4;r++)

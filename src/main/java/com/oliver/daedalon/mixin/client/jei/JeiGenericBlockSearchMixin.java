@@ -12,13 +12,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Set;
 
 @Pseudo
-@Mixin(targets = {"mezz.jei.gui.search.ElementSearch", "mezz.jei.gui.search.ElementSearchLowMem"}, remap = false)
+@Mixin(targets = "mezz.jei.gui.search.ElementSearch", remap = false)
 public abstract class JeiGenericBlockSearchMixin {
+    @org.spongepowered.asm.mixin.Shadow @org.spongepowered.asm.mixin.Final
+    private mezz.jei.common.search.PrefixInfo<?, ?> noPrefix;
+
     @Inject(method = "getSearchResults", at = @At("RETURN"), cancellable = true, require = 0, remap = false)
     private void daedalon$filterPlainBlockToken(ElementPrefixParser.TokenInfo token,
                                                CallbackInfoReturnable<Set<IListElement<?>>> callback) {
         callback.setReturnValue(DaedalonSearchQueryRules.jeiPlainBlockResults(token.token(),
-                token.prefixInfo() == ElementPrefixParser.NO_PREFIX, callback.getReturnValue(), element ->
+                token.prefixInfo() == noPrefix, callback.getReturnValue(), element ->
                         element.getTypedIngredient().getItemStack()
                                 .map(DaedalonSearchQueryRules::isCatalogueStack).orElse(false)));
     }

@@ -10,11 +10,9 @@
           "name": "daedalon:mielonyx_obeliskos_monument"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

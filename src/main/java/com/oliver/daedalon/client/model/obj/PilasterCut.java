@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import java.util.*;
 import java.util.function.Consumer;
 import static com.oliver.daedalon.client.model.obj.CapitalWorldMesh.*;
@@ -18,9 +18,9 @@ final class PilasterCut {
     }
     PilasterCut(Direction out,double at) {
         this.out=out; this.at=at;
-        axis=out.getOffsetX()!=0?0:out.getOffsetY()!=0?1:2;
+        axis=out.getStepX()!=0?0:out.getStepY()!=0?1:2;
         u=(axis+1)%3; v=(axis+2)%3;
-        above=out.getOffsetX()+out.getOffsetY()+out.getOffsetZ()<0;
+        above=out.getStepX()+out.getStepY()+out.getStepZ()<0;
         plane=new Plane(axis==0?1:0,axis==1?1:0,axis==2?1:0,at);
     }
     List<Vertex> keep(List<Vertex> input) {
@@ -35,7 +35,7 @@ final class PilasterCut {
     }
     Vertex point(double s,double t) {
         double[] xyz=new double[3]; xyz[axis]=at; xyz[u]=s; xyz[v]=t;
-        return new Vertex(xyz[0],xyz[1],xyz[2],out.getOffsetX(),out.getOffsetY(),out.getOffsetZ(),-1,0);
+        return new Vertex(xyz[0],xyz[1],xyz[2],out.getStepX(),out.getStepY(),out.getStepZ(),-1,0);
     }
     void seal(Consumer<List<Vertex>> emit) {
         var levels=new TreeSet<Double>();

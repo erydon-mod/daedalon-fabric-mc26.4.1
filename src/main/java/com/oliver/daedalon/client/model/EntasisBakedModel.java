@@ -8,27 +8,25 @@ import com.oliver.daedalon.client.model.obj.ObjMeshModelLoadingPlugin;
 import com.oliver.daedalon.client.model.obj.ShaderTerrainNormalBridge;
 import com.oliver.daedalon.registry.DecorMaterial;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.render.model.BakedModel;
-import net.minecraft.client.render.model.BakedQuad;
-import net.minecraft.client.render.model.json.ModelOverrideList;
-import net.minecraft.client.render.model.json.ModelTransformation;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.util.ModelIdentifier;
-import net.minecraft.client.util.SpriteIdentifier;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.BlockRenderView;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.fabricmc.fabric.api.client.model.loading.v1.wrapper.WrapperBlockStateModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +35,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Supplier;
 
-public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
+public final class EntasisBakedModel extends WrapperBlockStateModel {
     private static final int ITEM_SLICE = EntasisProfile.slice(1, 0);
     private static final int VARIANTS = 2 * (EntasisProfile.MAX_SLICE + 1);
     private static final int NORMAL_TAG = ShaderTerrainNormalBridge.encodeObjTag(0);
@@ -45,51 +43,69 @@ public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
     private static final int SHEET_COLUMNS = 2 * REPEAT;
     private static final int WHITE = 0xFFFFFFFF;
 
-    private final BakedModel metadata;
     private final ModelCache cache;
 
-    private EntasisBakedModel(BakedModel metadata, ModelCache cache) {
-        this.metadata = metadata;
+    private EntasisBakedModel(BlockStateModel metadata, ModelCache cache) {
+        super(metadata);
         this.cache = cache;
     }
 
     public static void register() {
         ModelLoadingPlugin.register(plugin -> {
             var variants = new AtomicReferenceArray<Variant>(VARIANTS);
-            var textures = new HashMap<String, SpriteIdentifier>();
-            var caches = new HashMap<SpriteIdentifier, ModelCache>();
+            var textures = new HashMap<String, Material>();
+            var caches = new java.util.concurrent.ConcurrentHashMap<Material, ModelCache>();
             for (DecorMaterial material : DecorMaterial.values()) {
                 addTexture(textures, material.id(), false);
                 addTexture(textures, material.id(), true);
             }
-            plugin.modifyModelAfterBake().register((model, context) -> {
-                ModelIdentifier id = context.topLevelId();
-                if (id == null || !id.id().getNamespace().equals(Daedalon.MOD_ID)) return model;
-                SpriteIdentifier texture = textures.get(id.id().getPath());
+            plugin.modifyItemModelAfterBake().register((original, info) -> {
+                Identifier id = info.itemId();
+                if (!id.getNamespace().equals(Daedalon.MOD_ID)) return original;
+                Material texture = textures.get(id.getPath());
+                if (texture == null) return original;
+                var baker = info.bakingContext().blockModelBaker();
+                var displayModel = baker.getModel(id.withPrefix("item/"));
+                var transforms = displayModel.getTopTransforms();
+                var material = baker.materials().get(texture, displayModel);
+                var cache = caches.computeIfAbsent(texture, key -> new ModelCache(material.sprite(), variants));
+                return (state, stack, resolver, display, level, owner, seed) -> {
+                    state.appendModelIdentityElement(cache);
+                    var layer = state.newLayer();
+                    layer.setParticleMaterial(material);
+                    layer.setItemTransform(transforms.getTransform(display));
+                    layer.setUsesBlockLight(true);
+                    var output = ((net.fabricmc.fabric.api.client.renderer.v1.render.FabricLayerRenderState) layer).emitter();
+                    cache.emit(cache.variant(ITEM_SLICE, true), 0, 0, output);
+                };
+            });
+            plugin.modifyBlockModelAfterBake().register((model, context) -> {
+                Identifier id = BuiltInRegistries.BLOCK.getKey(context.state().getBlock());
+                if (id == null || !id.getNamespace().equals(Daedalon.MOD_ID)) return model;
+                Material texture = textures.get(id.getPath());
                 if (texture == null) return model;
-                var cache = caches.computeIfAbsent(texture, sprite -> new ModelCache(context.textureGetter().apply(sprite), variants));
+                var cache = caches.computeIfAbsent(texture, sprite -> new ModelCache(context.baker().materials().get(sprite, id::toString).sprite(), variants));
                 return new EntasisBakedModel(model, cache);
             });
         });
     }
 
-    private static void addTexture(Map<String, SpriteIdentifier> textures, String material, boolean aged) {
+    private static void addTexture(Map<String, Material> textures, String material, boolean aged) {
         String finish = aged ? "_aged" : "";
         String path = material + finish + "_entasis_column";
-        if (!(Registries.BLOCK.get(Identifier.of(Daedalon.MOD_ID, path)) instanceof EntasisColumnBlock)) return;
-        var texture = Identifier.of(Daedalon.MOD_ID, "block/" + ObjMeshModelLoadingPlugin.SPARTAN_BLOCK_PREFIX + material + finish);
-        textures.put(path, new SpriteIdentifier(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE, texture));
+        if (!(BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath(Daedalon.MOD_ID, path)) instanceof EntasisColumnBlock)) return;
+        var texture = Identifier.fromNamespaceAndPath(Daedalon.MOD_ID, "block/" + ObjMeshModelLoadingPlugin.SPARTAN_BLOCK_PREFIX + material + finish);
+        textures.put(path, new Material( texture));
+    }
+
+    @Override public Object createGeometryKey(BlockAndTintGetter world, BlockPos pos, BlockState state, RandomSource random) {
+        return null;
     }
 
     @Override
-    public boolean isVanillaAdapter() {
-        return false;
-    }
-
-    @Override
-    public void emitBlockQuads(BlockRenderView world, BlockState state, BlockPos pos, Supplier<Random> random,
-                               RenderContext context) {
-        Variant variant = cache.variant(state.get(EntasisColumnBlock.SLICE), state.get(EntasisColumnBlock.BASE));
+    public void emitQuads(QuadEmitter context, BlockAndTintGetter world, BlockPos pos, BlockState state,
+                          RandomSource random, java.util.function.Predicate<Direction> cullTest) {
+        Variant variant = cache.variant(state.getValue(EntasisColumnBlock.SLICE), state.getValue(EntasisColumnBlock.BASE));
         if (world == null) {
             cache.emit(variant, 0, 0, context);
             return;
@@ -106,40 +122,19 @@ public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    @Override
-    public void emitItemQuads(ItemStack stack, Supplier<Random> random, RenderContext context) {
-        cache.emit(cache.variant(ITEM_SLICE, true), 0, 0, context);
-    }
-
-    @Override
-    public List<BakedQuad> getQuads(BlockState state, Direction face, Random random) {
-        if (face != null) return List.of();
-        return state == null ? cache.vanilla(ITEM_SLICE, true)
-                : cache.vanilla(state.get(EntasisColumnBlock.SLICE), state.get(EntasisColumnBlock.BASE));
-    }
-
-    @Override public boolean useAmbientOcclusion() { return false; }
-    @Override public boolean hasDepth() { return true; }
-    @Override public boolean isSideLit() { return metadata.isSideLit(); }
-    @Override public boolean isBuiltin() { return false; }
-    @Override public Sprite getParticleSprite() { return metadata.getParticleSprite(); }
-    @Override public ModelTransformation getTransformation() { return metadata.getTransformation(); }
-    @Override public ModelOverrideList getOverrides() { return metadata.getOverrides(); }
-
     /** Shares geometry across materials and binds the atlas sprite for each finish. */
     private static final class ModelCache {
-        private final Sprite sprite;
+        private final TextureAtlasSprite sprite;
         private final AtomicReferenceArray<Variant> variants;
-        private final AtomicReferenceArray<List<BakedQuad>> vanilla = new AtomicReferenceArray<>(VARIANTS);
-        private final RenderContext.QuadTransform[][] textures = new RenderContext.QuadTransform[REPEAT][REPEAT];
+        private final QuadTransform[][] textures = new QuadTransform[REPEAT][REPEAT];
 
-        private ModelCache(Sprite sprite, AtomicReferenceArray<Variant> variants) {
+        private ModelCache(TextureAtlasSprite sprite, AtomicReferenceArray<Variant> variants) {
             this.sprite = sprite;
             this.variants = variants;
-            float minU = sprite.getMinU();
-            float minV = sprite.getMinV();
-            float uScale = (sprite.getMaxU() - minU) / SHEET_COLUMNS;
-            float vScale = (sprite.getMaxV() - minV) / REPEAT;
+            float minU = sprite.getU0();
+            float minV = sprite.getV0();
+            float uScale = (sprite.getU1() - minU) / SHEET_COLUMNS;
+            float vScale = (sprite.getV1() - minV) / REPEAT;
             for (int column = 0; column < REPEAT; column++) {
                 for (int row = 0; row < REPEAT; row++) {
                     float uOffset = column;
@@ -166,37 +161,18 @@ public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
             return variant;
         }
 
-        private List<BakedQuad> vanilla(int slice, boolean base) {
-            int index = variantIndex(slice, base);
-            List<BakedQuad> value = vanilla.get(index);
-            if (value == null) {
-                var created = variant(slice, base).bakeVanilla(sprite);
-                value = vanilla.compareAndExchange(index, null, created);
-                if (value == null) value = created;
-            }
-            return value;
-        }
-
         private static int variantIndex(int slice, boolean base) {
             return slice * 2 + (base ? 1 : 0);
         }
 
-        private void emit(Variant variant, int column, int row, RenderContext context) {
+        private void emit(Variant variant, int column, int row, QuadEmitter context) {
             context.pushTransform(textures[column][row]);
             try {
-                variant.mesh().outputTo(context.getEmitter());
+                variant.mesh().outputTo(context);
             } finally {
                 context.popTransform();
             }
         }
-    }
-
-    private static float atlasU(Sprite sprite, float u) {
-        return sprite.getMinU() + u * ((sprite.getMaxU() - sprite.getMinU()) / SHEET_COLUMNS);
-    }
-
-    private static float atlasV(Sprite sprite, float v) {
-        return sprite.getMinV() + v * ((sprite.getMaxV() - sprite.getMinV()) / REPEAT);
     }
 
     private static final class Variant {
@@ -214,8 +190,8 @@ public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
 
         private synchronized Mesh prepareMesh() {
             if (mesh != null) return mesh;
-            var builder = RendererAccess.INSTANCE.getRenderer().meshBuilder();
-            QuadEmitter quad = builder.getEmitter();
+            var builder = Renderer.get().mutableMesh();
+            QuadEmitter quad = builder.emitter();
             for (var face : geometry) {
                 quad.nominalFace(face.direction()).tag(NORMAL_TAG);
                 emitVertex(quad, 0, face.a());
@@ -224,21 +200,8 @@ public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
                 emitVertex(quad, 3, face.d());
                 quad.emit();
             }
-            mesh = builder.build();
+            mesh = builder.immutableCopy();
             return mesh;
-        }
-
-        private List<BakedQuad> bakeVanilla(Sprite sprite) {
-            var result = new ArrayList<BakedQuad>(geometry.size());
-            for (var face : geometry) {
-                int[] vertices = new int[32];
-                writeVanilla(vertices, 0, face.a(), sprite);
-                writeVanilla(vertices, 8, face.b(), sprite);
-                writeVanilla(vertices, 16, face.c(), sprite);
-                writeVanilla(vertices, 24, face.d(), sprite);
-                result.add(new BakedQuad(vertices, -1, face.direction(), sprite, true));
-            }
-            return List.copyOf(result);
         }
 
         private static void emitVertex(QuadEmitter quad, int index, EntasisGeometry.Vertex vertex) {
@@ -248,18 +211,5 @@ public final class EntasisBakedModel implements BakedModel, FabricBakedModel {
             quad.uv(index, vertex.u(), vertex.v());
         }
 
-        private static void writeVanilla(int[] data, int offset, EntasisGeometry.Vertex vertex, Sprite sprite) {
-            data[offset] = Float.floatToRawIntBits(vertex.x());
-            data[offset + 1] = Float.floatToRawIntBits(vertex.y());
-            data[offset + 2] = Float.floatToRawIntBits(vertex.z());
-            data[offset + 3] = WHITE;
-            data[offset + 4] = Float.floatToRawIntBits(atlasU(sprite, vertex.u()));
-            data[offset + 5] = Float.floatToRawIntBits(atlasV(sprite, vertex.v()));
-            data[offset + 7] = signedNormal(vertex.nx()) | signedNormal(vertex.ny()) << 8 | signedNormal(vertex.nz()) << 16;
-        }
-
-        private static int signedNormal(float component) {
-            return Math.round(component * 127) & 0xFF;
-        }
     }
 }

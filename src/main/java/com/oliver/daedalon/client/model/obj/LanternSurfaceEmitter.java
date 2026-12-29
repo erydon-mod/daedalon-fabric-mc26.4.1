@@ -1,12 +1,12 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,29 +15,29 @@ import java.util.List;
 final class LanternSurfaceEmitter {
     private final List<Boolean> repeatMaterials;
     private final int glassTag, flameTag;
-    private final RenderContext.QuadTransform materialPass;
+    private final QuadTransform materialPass;
 
     LanternSurfaceEmitter(List<Boolean> repeatMaterials, int glassTag, int flameTag,
-                          RenderContext.QuadTransform materialPass) {
+                          QuadTransform materialPass) {
         this.repeatMaterials = List.copyOf(repeatMaterials);
         this.glassTag = glassTag;
         this.flameTag = flameTag;
         this.materialPass = materialPass;
     }
 
-    void emit(Mesh mesh, LanternMeshTransform pose, Vec3d offset, BlockPos origin, RenderContext context) {
-        emit(mesh,pose,offset,origin,context,-1);
+    void emit(Mesh mesh, LanternMeshTransform pose, Vec3 relative, BlockPos origin, QuadEmitter context) {
+        emit(mesh,pose,relative,origin,context,-1);
     }
 
-    void emit(Mesh mesh, LanternMeshTransform pose, Vec3d offset, BlockPos origin, RenderContext context, int outputTag) {
-        QuadEmitter target = context.getEmitter();
+    void emit(Mesh mesh, LanternMeshTransform pose, Vec3 relative, BlockPos origin, QuadEmitter context, int outputTag) {
+        QuadEmitter target = context;
         double[] s = new double[4], t = new double[4];
-        double cx = pose.x(.5F, .5F) + offset.x, cy = pose.y(.5F) + offset.y, cz = pose.z(.5F, .5F) + offset.z;
+        double cx = pose.x(.5F, .5F) + relative.x, cy = pose.y(.5F) + relative.y, cz = pose.z(.5F, .5F) + relative.z;
         mesh.forEach(source -> {
             target.copyFrom(source);
             pose.transform(target);
-            for (int v=0; v<4; v++) target.pos(v, target.x(v)+(float)offset.x,
-                    target.y(v)+(float)offset.y, target.z(v)+(float)offset.z);
+            for (int v=0; v<4; v++) target.pos(v, target.x(v)+(float)relative.x,
+                    target.y(v)+(float)relative.y, target.z(v)+(float)relative.z);
             int tag = ShaderTerrainNormalBridge.decodeObjMaterialTag(target.tag());
             if (tag == glassTag || tag == flameTag) {
                 // Retain the baked pane, rim and flame UVs at both sizes.

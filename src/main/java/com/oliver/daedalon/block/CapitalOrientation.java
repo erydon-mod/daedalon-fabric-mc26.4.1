@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.StringIdentifiable;
+import net.minecraft.util.StringRepresentable;
 
 /** Visual turns of the same capital mesh, clockwise around its vertical centre. */
-public enum CapitalOrientation implements StringIdentifiable {
+public enum CapitalOrientation implements StringRepresentable {
     STRAIGHT("straight", 0, 1.0F, 0.0F),
     DIAGONAL("diagonal", 45, diagonal(), diagonal()),
     STRAIGHT_90("straight_90", 90, 0.0F, 1.0F),
@@ -29,7 +29,7 @@ public enum CapitalOrientation implements StringIdentifiable {
     private static float diagonal() { return (float) Math.sqrt(0.5); }
 
     @Override
-    public String asString() { return id; }
+    public String getSerializedName() { return id; }
 
     public CapitalOrientation turn(int degrees, boolean ionic) {
         return TURNS[Math.floorMod(this.degrees + degrees, ionic ? 360 : 90) / 45];

@@ -4,15 +4,15 @@ import com.oliver.daedalon.block.CapitalBlock;
 import com.oliver.daedalon.block.CapitalOrientation;
 import com.oliver.daedalon.block.CapitalPilaster;
 import com.oliver.daedalon.block.CapitalTransition;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,15 +32,15 @@ final class CapitalWorldMesh {
         this.source = source;
     }
 
-    void emit(CapitalOrientation orientation, CapitalBlock.Size size, BlockPos anchor, RenderContext context) {
+    void emit(CapitalOrientation orientation, CapitalBlock.Size size, BlockPos anchor, QuadEmitter context) {
         emit(orientation, size, CapitalTransition.NONE, 1.0F, anchor, context);
     }
 
     void emit(CapitalOrientation orientation, CapitalBlock.Size size, CapitalTransition support, float fitScale,
-              BlockPos anchor, RenderContext context) {
+              BlockPos anchor, QuadEmitter context) {
         for (CellMesh cell : variant(orientation, size, support, fitScale).cells) {
             context.pushTransform(CapitalTransitionUvTransform.forCell(anchor, cell.cell.x, cell.cell.y, cell.cell.z));
-            try { cell.mesh.outputTo(context.getEmitter()); }
+            try { cell.mesh.outputTo(context); }
             finally { context.popTransform(); }
         }
     }
@@ -81,23 +81,23 @@ final class CapitalWorldMesh {
     }
 
     private Variant build(CapitalOrientation orientation, CapitalBlock.Size size, CapitalTransition support, float fitScale) {
-        var renderer = RendererAccess.INSTANCE.getRenderer();
+        var renderer = Renderer.get();
         if (renderer == null) throw new IllegalStateException("No renderer while preparing a capital world mesh");
-        Map<Cell, MeshBuilder> builders = new LinkedHashMap<>();
-        QuadEmitter scratch = renderer.meshBuilder().getEmitter();
+        Map<Cell, MutableMesh> builders = new LinkedHashMap<>();
+        QuadEmitter scratch = renderer.mutableMesh().emitter();
         var transform = CapitalOrientationTransform.forSize(orientation, size, fitScale);
         double centre = size == CapitalBlock.Size.DOUBLE ? 1 : .5;
         int[] counts = new int[3];
         double[] discardedArea = new double[1];
         Direction mount=size==CapitalBlock.Size.STANDARD?support.pilasterFacing():null;
-        double dx=mount==null?0:-.5*mount.getOffsetX(), dz=mount==null?0:-.5*mount.getOffsetZ();
+        double dx=mount==null?0:-.5*mount.getStepX(), dz=mount==null?0:-.5*mount.getStepZ();
         var wall=mount==null?null:new PilasterCut(mount.getOpposite(),dx+dz>0?1:0);
         var seat=mount==null?null:new PilasterCut(Direction.DOWN,CapitalPilaster.SEAT);
         double verticalRatio = mount == null ? 1 : CapitalPilaster.BODY_SCALE / fitScale;
         java.util.function.BiConsumer<QuadView,List<Vertex>> bake=(meta,poly)-> {
             for(int k=1;k+1<poly.size();k++) {
                 for(Patch patch:splitTriangle(poly.get(0),poly.get(k),poly.get(k+1),centre+dx,centre+dz)) {
-                    MeshBuilder builder = builders.computeIfAbsent(patch.cell, ignored -> renderer.meshBuilder());
+                    MutableMesh builder = builders.computeIfAbsent(patch.cell, ignored -> renderer.mutableMesh());
                     List<Vertex> points = patch.vertices;
                     for (int i = 1; i + 1 < points.size(); i++) {
                         Vertex p = points.get(0), q = points.get(i), r = points.get(i + 1);
@@ -107,7 +107,7 @@ final class CapitalWorldMesh {
                             discardedArea[0] += Math.sqrt(areaSquared(p, q, r)) * .5;
                             continue;
                         }
-                        QuadEmitter emitter = builder.getEmitter();
+                        QuadEmitter emitter = builder.emitter();
                         emitter.copyFrom(meta); // RenderMaterial, tint, terrain tag and lighting face remain authoritative.
                         writeVertex(emitter, 0, p); writeVertex(emitter, 1, q);
                         writeVertex(emitter, 2, r); writeVertex(emitter, 3, r);
@@ -141,7 +141,7 @@ final class CapitalWorldMesh {
             }
         });
         if(wall!=null) {
-            var flat=renderer.meshBuilder().getEmitter();
+            var flat=renderer.mutableMesh().emitter();
             flat.tag(ShaderTerrainNormalBridge.encodeObjTag(0));
             flat.nominalFace(wall.out);
             wall.seal(poly->bake.accept(flat,seat.keep(poly)));
@@ -149,7 +149,7 @@ final class CapitalWorldMesh {
             seat.seal(poly->bake.accept(flat,poly));
         }
         CellMesh[] cells = builders.entrySet().stream()
-                .map(entry -> new CellMesh(entry.getKey(), entry.getValue().build())).toArray(CellMesh[]::new);
+                .map(entry -> new CellMesh(entry.getKey(), entry.getValue().immutableCopy())).toArray(CellMesh[]::new);
         return new Variant(fitScale, cells, new Stats(counts[0], counts[1], cells.length,
                 (long) counts[1] * 4 * 36, counts[2], discardedArea[0]));
     }
@@ -253,12 +253,12 @@ final class CapitalWorldMesh {
             boolean inside = above ? distance >= 0 : distance <= 0;
             if (inside != previousInside) {
                 double t = previousDistance / (previousDistance - distance);
-                Vertex intersection = previous.interpolate(current, t);
+                Vertex intersect = previous.interpolate(current, t);
                 // Exact integer boundaries avoid tiny duplicate owner cells from roundoff.
-                if (plane.x == 1 && plane.y == 0 && plane.z == 0) intersection = intersection.position(0, plane.offset);
-                if (plane.x == 0 && plane.y == 1 && plane.z == 0) intersection = intersection.position(1, plane.offset);
-                if (plane.x == 0 && plane.y == 0 && plane.z == 1) intersection = intersection.position(2, plane.offset);
-                output.add(intersection);
+                if (plane.x == 1 && plane.y == 0 && plane.z == 0) intersect = intersect.position(0, plane.relative);
+                if (plane.x == 0 && plane.y == 1 && plane.z == 0) intersect = intersect.position(1, plane.relative);
+                if (plane.x == 0 && plane.y == 0 && plane.z == 1) intersect = intersect.position(2, plane.relative);
+                output.add(intersect);
             }
             if (inside) output.add(current);
             previous = current; previousDistance = distance; previousInside = inside;
@@ -323,8 +323,8 @@ final class CapitalWorldMesh {
         return result;
     }
 
-    record Plane(double x, double y, double z, double offset) {
-        double distance(Vertex vertex) { return x * vertex.x + y * vertex.y + z * vertex.z - offset; }
+    record Plane(double x, double y, double z, double relative) {
+        double distance(Vertex vertex) { return x * vertex.x + y * vertex.y + z * vertex.z - relative; }
     }
     record Cell(int x, int y, int z) { }
     record Patch(Cell cell, List<Vertex> vertices, Direction projection) { }

@@ -1,18 +1,18 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Material-independent voxel models for each lantern mount and the two sizes of suspension hardware. */
 public final class LanternGeometry {
-    private record Shifted(VoxelShape whole, Vec3d offset) {}
+    private record Shifted(VoxelShape whole, Vec3 move) {}
     private static final ConcurrentHashMap<Shifted, VoxelShape> PLACED = new ConcurrentHashMap<>();
     private static final VoxelShape[][][][][] WHOLE = new VoxelShape[3][3][2][4][2];
     private static final VoxelShape[][] CHAIN = new VoxelShape[2][2];
@@ -26,15 +26,15 @@ public final class LanternGeometry {
             CHAIN[size.ordinal()][0] = full;
             CHAIN[size.ordinal()][1] = join(full, canopy);
             for (var style : LanternBlock.Style.values()) for (var mount : LanternBlock.Mount.values()) {
-                String model = "lantern_" + style.name().toLowerCase(Locale.ROOT) + "_" + mount.asString();
+                String model = "lantern_" + style.name().toLowerCase(Locale.ROOT) + "_" + mount.getSerializedName();
                 double scale = size.metres;
                 double baseY = mount == LanternBlock.Mount.PIER ? 0
                         : mount == LanternBlock.Mount.WALL ? .5 - scale / 2 : .5 - scale;
                 double shift = mount == LanternBlock.Mount.WALL ? -.5 : 0;
-                for (Direction face : Direction.Type.HORIZONTAL) {
-                    int turn = face.getHorizontal(); // Minecraft indexes the authored south front first.
+                for (Direction face : Direction.Plane.HORIZONTAL) {
+                    int turn = face.get2DDataValue(); // Minecraft indexes the authored south front first.
                     var body = MeshVoxelShapes.pose(model, turn * 2, scale, scale, scale,
-                            .5 + face.getOffsetX() * shift, baseY, .5 + face.getOffsetZ() * shift);
+                            .5 + face.getStepX() * shift, baseY, .5 + face.getStepZ() * shift);
                     VoxelShape plain = mount == LanternBlock.Mount.HANGING ? join(body, half) : body;
                     var pair = WHOLE[style.ordinal()][mount.ordinal()][size.ordinal()][turn];
                     pair[0] = plain;
@@ -51,7 +51,7 @@ public final class LanternGeometry {
     }
 
     private static VoxelShape join(VoxelShape a, VoxelShape b) {
-        return VoxelShapes.combine(a, b, BooleanBiFunction.OR);
+        return Shapes.joinUnoptimized(a, b, BooleanOp.OR);
     }
 
     public static LanternBlock.Mount mountForSide(Direction side) {
@@ -69,25 +69,25 @@ public final class LanternGeometry {
     }
 
     public static VoxelShape partShape(LanternBlock.Style style, LanternBlock.Mount mount, LanternBlock.Size size,
-                                       Direction facing, boolean canopy, int offset) {
-        return DecorShapeCells.part(fullShape(style, mount, size, facing, canopy), 0, offset, 0);
+                                       Direction facing, boolean canopy, int move) {
+        return DecorShapeCells.part(fullShape(style, mount, size, facing, canopy), 0, move, 0);
     }
 
     public static VoxelShape fullShape(LanternBlock.Style style, LanternBlock.Mount mount, LanternBlock.Size size,
                                        Direction facing, boolean canopy) {
         return WHOLE[style.ordinal()][mount.ordinal()][size.ordinal()]
-                [facing.getHorizontal()][canopy ? 1 : 0];
+                [facing.get2DDataValue()][canopy ? 1 : 0];
     }
 
-    static VoxelShape placedWhole(LanternBlock.Style style, BlockState state, Vec3d offset) {
-        var whole = fullShape(style, state.get(LanternBlock.MOUNT), state.get(LanternBlock.SIZE),
-                state.get(LanternBlock.FACING), state.get(LanternBlock.CANOPY));
-        if (offset.equals(Vec3d.ZERO)) return whole;
-        return PLACED.computeIfAbsent(new Shifted(whole, offset), key -> whole.offset(offset.x, offset.y, offset.z));
+    static VoxelShape placedWhole(LanternBlock.Style style, BlockState state, Vec3 move) {
+        var whole = fullShape(style, state.getValue(LanternBlock.MOUNT), state.getValue(LanternBlock.SIZE),
+                state.getValue(LanternBlock.FACING), state.getValue(LanternBlock.CANOPY));
+        if (move.equals(Vec3.ZERO)) return whole;
+        return PLACED.computeIfAbsent(new Shifted(whole, move), key -> whole.move(move.x, move.y, move.z));
     }
 
-    public static VoxelShape placedShape(LanternBlock.Style style, BlockState state, Vec3d offset, int cellY) {
-        return DecorShapeCells.part(placedWhole(style, state, offset), 0, cellY, 0);
+    public static VoxelShape placedShape(LanternBlock.Style style, BlockState state, Vec3 move, int cellY) {
+        return DecorShapeCells.part(placedWhole(style, state, move), 0, cellY, 0);
     }
 
     public static VoxelShape chain(LanternBlock.Size size, boolean canopy) {

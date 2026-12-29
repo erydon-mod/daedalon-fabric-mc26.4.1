@@ -1,12 +1,12 @@
 package com.oliver.daedalon.mixin;
 
 import com.oliver.daedalon.block.DecorOverhangs;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockCollisionSpliterator;
-import net.minecraft.world.CollisionView;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockCollisions;
+import net.minecraft.world.level.CollisionGetter;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -18,22 +18,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Iterator;
 import java.util.function.BiFunction;
 
-@Mixin(BlockCollisionSpliterator.class)
+@Mixin(BlockCollisions.class)
 abstract class DecorCollisionsMixin<T> {
-    @Shadow @Final private CollisionView world;
-    @Shadow @Final private Box box;
-    @Shadow @Final private ShapeContext context;
-    @Shadow @Final private boolean forEntity;
-    @Shadow @Final private BiFunction<BlockPos.Mutable,VoxelShape,T> resultFunction;
-    @Shadow @Final private BlockPos.Mutable pos;
+    @Shadow @Final private CollisionGetter collisionGetter;
+    @Shadow @Final private AABB box;
+    @Shadow @Final private CollisionContext context;
+    @Shadow @Final private boolean onlySuffocatingBlocks;
+    @Shadow @Final private BiFunction<BlockPos.MutableBlockPos,VoxelShape,T> resultProvider;
+    @Shadow @Final private BlockPos.MutableBlockPos pos;
     @Unique private Iterator<DecorOverhangs.Collision> daedalon$extra;
 
     @Inject(method="computeNext",at=@At("HEAD"),cancellable=true)
     private void daedalon$protrusions(CallbackInfoReturnable<T> ci) {
-        if (daedalon$extra==null) daedalon$extra=DecorOverhangs.collisions(world,box,context,forEntity).iterator();
+        if (daedalon$extra==null) daedalon$extra=DecorOverhangs.collisions(collisionGetter,box,context,onlySuffocatingBlocks).iterator();
         if (daedalon$extra.hasNext()) {
             var hit=daedalon$extra.next();
-            ci.setReturnValue(resultFunction.apply(pos.set(hit.owner()),hit.shape()));
+            ci.setReturnValue(resultProvider.apply(pos.set(hit.owner()),hit.shape()));
         }
     }
 }

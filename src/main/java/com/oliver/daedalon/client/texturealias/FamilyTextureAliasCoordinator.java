@@ -1,25 +1,19 @@
 package com.oliver.daedalon.client.texturealias;
 
-import net.fabricmc.fabric.api.resource.ModResourcePack;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.CustomValue;
 import net.fabricmc.loader.api.metadata.ModMetadata;
-import net.minecraft.resource.ResourcePack;
+import net.minecraft.server.packs.PackResources;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Comparator;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Elects one installed ERYDON-family mod to install the shared alias wrappers.
- *
- * <p>Every family mod carries an independent resolver so it remains
- * standalone. When several are installed together, the metadata capability
- * and fixed priority keep their identical mixins from wrapping packs more than
- * once.</p>
+ * Elects one installed ERYDON-family mod to install the shared alias wrapper.
+ * Every family mod carries the resolver so it also remains fully standalone.
  */
 public final class FamilyTextureAliasCoordinator {
     public static final String CAPABILITY_KEY = "erydon:texture_alias_resolver";
@@ -33,37 +27,35 @@ public final class FamilyTextureAliasCoordinator {
     private FamilyTextureAliasCoordinator() {
     }
 
-    public static ResourcePack wrapFamilyNamespaces(ResourcePack pack) {
+    public static PackResources wrapFamilyNamespaces(PackResources pack) {
         return isLeader()
                 ? TextureAliasResourcePack.wrapFamilyNamespaces(pack)
                 : pack;
     }
 
-    public static List<ModResourcePack> wrapAllFamilyModPacks(
-            List<ModResourcePack> packs
-    ) {
-        return isLeader()
-                ? TextureAliasResourcePack.wrapAllFamilyModPacks(packs)
-                : packs;
+    public static boolean isLeader() {
+        return Election.LEADER;
     }
 
-    public static boolean isLeader() {
+    private static final class Election {
+        static final boolean LEADER = elect();
+    }
+
+    private static boolean elect() {
         String leader = selectLeader(FabricLoader.getInstance().getAllMods().stream()
                 .map(ModContainer::getMetadata)
                 .filter(FamilyTextureAliasCoordinator::hasResolverCapability)
-                .map(ModMetadata::getId)
-                .toList());
+                .map(ModMetadata::getId).toList());
         if (LEADER_LOGGED.compareAndSet(false, true)) {
             LOGGER.info("Texture alias resolver leader: {}", leader);
         }
         return SELF_MOD_ID.equals(leader);
     }
 
-    static String selectLeader(List<String> capableModIds) {
-        return capableModIds.stream()
+    static String selectLeader(java.util.List<String> candidates) {
+        return candidates.stream()
                 .filter(FamilyTextureAliasCoordinator::isFamilyResolver)
-                .min(Comparator
-                        .comparingInt(FamilyTextureAliasCoordinator::priority)
+                .min(Comparator.comparingInt(FamilyTextureAliasCoordinator::priority)
                         .thenComparing(id -> id))
                 .orElse(SELF_MOD_ID);
     }

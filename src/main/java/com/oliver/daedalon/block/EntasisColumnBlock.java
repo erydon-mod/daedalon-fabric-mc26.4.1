@@ -1,18 +1,18 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.IntProperty;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 
 /** A vertical stack with an automatic foot and a taper in its uppermost eight cells. */
 public final class EntasisColumnBlock extends Block {
@@ -21,60 +21,61 @@ public final class EntasisColumnBlock extends Block {
     private static final double[] BASE_HEIGHTS = {EntasisProfile.PLINTH_HEIGHT,
             (EntasisProfile.PLINTH_HEIGHT + EntasisProfile.MOULDING_TOP) * 0.5,
             EntasisProfile.MOULDING_TOP, 0.5, 0.75, 1};
-    public static final IntProperty SLICE = IntProperty.of("slice", EntasisProfile.STRAIGHT, EntasisProfile.MAX_SLICE);
-    public static final BooleanProperty BASE = BooleanProperty.of("base");
+    public static final IntegerProperty SLICE = IntegerProperty.create("slice", EntasisProfile.STRAIGHT, EntasisProfile.MAX_SLICE);
+    public static final BooleanProperty BASE = BooleanProperty.create("base");
     private static final VoxelShape PLINTH = box(EntasisProfile.PLINTH_HALF_WIDTH, EntasisProfile.PLINTH_HALF_WIDTH,
             0, EntasisProfile.PLINTH_HEIGHT);
     private static final VoxelShape SHAFT_COLLISION = roundBand(EntasisProfile.FULL_RADIUS, 0, 1);
-    private static final VoxelShape BASE_COLLISION = VoxelShapes.union(SHAFT_COLLISION, PLINTH);
+    private static final VoxelShape BASE_COLLISION = Shapes.or(SHAFT_COLLISION, PLINTH);
     private static final VoxelShape[][] OUTLINES = createOutlines();
 
-    public EntasisColumnBlock(Settings settings) {
-        super(settings);
-        setDefaultState(getDefaultState().with(SLICE, EntasisProfile.slice(1, 0)).with(BASE, true));
+    public EntasisColumnBlock(Properties properties) {
+        super(properties);
+        registerDefaultState(defaultBlockState().setValue(SLICE, EntasisProfile.slice(1, 0)).setValue(BASE, true));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SLICE, BASE);
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
-        return resolveCell(context.getWorld(), context.getBlockPos(), getDefaultState());
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return resolveCell(context.getLevel(), context.getClickedPos(), defaultBlockState());
     }
 
     @Override
-    public void onBlockAdded(BlockState state, World world, BlockPos pos, BlockState previous, boolean moved) {
-        super.onBlockAdded(state, world, pos, previous, moved);
-        if (world.isClient) return;
+    public void onPlace(BlockState state, Level world, BlockPos pos, BlockState previous, boolean moved) {
+        super.onPlace(state, world, pos, previous, moved);
+        if (world.isClientSide()) return;
 
-        if (!previous.isOf(this)) {
+        if (!previous.is(this)) {
             refreshRun(world, pos, pos.getY());
         } else {
             // Explicit state copies can overwrite a slice without changing which cells are connected.
             BlockState resolved = resolveCell(world, pos, state);
-            if (resolved != state) world.setBlockState(pos, resolved, Block.NOTIFY_ALL);
+            if (resolved != state) world.setBlock(pos, resolved, Block.UPDATE_ALL);
         }
     }
 
     @Override
-    public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState next, boolean moved) {
-        super.onStateReplaced(state, world, pos, next, moved);
-        if (world.isClient || next.isOf(this)) return;
+    public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState next = world.getBlockState(pos);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
+        if (world.isClientSide() || next.is(this)) return;
 
-        refreshRun(world, pos.down(), pos.getY());
-        refreshRun(world, pos.up(), pos.getY());
+        refreshRun(world, pos.below(), pos.getY());
+        refreshRun(world, pos.above(), pos.getY());
     }
 
-    private BlockState resolveCell(BlockView world, BlockPos pos, BlockState state) {
+    private BlockState resolveCell(BlockGetter world, BlockPos pos, BlockState state) {
         int bottom = runEnd(world, pos, Direction.DOWN, TAPER_LIMIT);
         int top = runEnd(world, pos, Direction.UP, TAPER_LIMIT);
         return profiled(state, pos.getY(), bottom, top);
     }
 
-    private void refreshRun(World world, BlockPos seed, int editedY) {
-        if (!world.getBlockState(seed).isOf(this)) return;
+    private void refreshRun(Level world, BlockPos seed, int editedY) {
+        if (!world.getBlockState(seed).is(this)) return;
 
         // An edit affects only cells within one taper length. Reading one more
         // taper length beyond that range resolves any short run touching it.
@@ -83,25 +84,25 @@ public final class EntasisColumnBlock extends Block {
         int top = runEnd(world, seed, Direction.UP, 2 * TAPER_LIMIT - displacement);
         int first = Math.max(bottom, editedY - TAPER_LIMIT);
         int last = Math.min(top, editedY + TAPER_LIMIT);
-        BlockPos.Mutable cursor = seed.mutableCopy();
+        BlockPos.MutableBlockPos cursor = seed.mutable();
         for (int y = first; y <= last; y++) {
             cursor.setY(y);
             BlockState state = world.getBlockState(cursor);
-            if (!state.isOf(this)) continue;
+            if (!state.is(this)) continue;
             BlockState resolved = profiled(state, y, bottom, top);
             if (resolved == state) continue;
             // Preserve normal notifications at the placement itself. The other
             // changes are derived states and update the mesh without cascading.
-            int flags = y == editedY ? Block.NOTIFY_ALL : Block.NOTIFY_LISTENERS | Block.FORCE_STATE;
-            world.setBlockState(cursor.toImmutable(), resolved, flags);
+            int flags = y == editedY ? Block.UPDATE_ALL : Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            world.setBlock(cursor.immutable(), resolved, flags);
         }
     }
 
-    private int runEnd(BlockView world, BlockPos start, Direction direction, int distance) {
-        BlockPos.Mutable cursor = start.mutableCopy();
+    private int runEnd(BlockGetter world, BlockPos start, Direction direction, int distance) {
+        BlockPos.MutableBlockPos cursor = start.mutable();
         for (int step = 0; step < distance; step++) {
             cursor.move(direction);
-            if (!world.getBlockState(cursor).isOf(this)) return cursor.getY() - direction.getOffsetY();
+            if (!world.getBlockState(cursor).is(this)) return cursor.getY() - direction.getStepY();
         }
         return cursor.getY();
     }
@@ -110,23 +111,23 @@ public final class EntasisColumnBlock extends Block {
         int taperBottom = Math.max(bottom, top - TAPER_LIMIT + 1);
         int slice = y < taperBottom ? EntasisProfile.STRAIGHT
                 : EntasisProfile.slice(top - taperBottom + 1, y - taperBottom);
-        return state.with(SLICE, slice).with(BASE, y == bottom);
+        return state.setValue(SLICE, slice).setValue(BASE, y == bottom);
     }
 
     @Override
-    public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        return OUTLINES[state.get(BASE) ? 1 : 0][state.get(SLICE)];
+    public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+        return OUTLINES[state.getValue(BASE) ? 1 : 0][state.getValue(SLICE)];
     }
 
     @Override
-    public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         // Constant width between blocks keeps the visible taper from becoming a staircase.
-        return state.get(BASE) ? BASE_COLLISION : SHAFT_COLLISION;
+        return state.getValue(BASE) ? BASE_COLLISION : SHAFT_COLLISION;
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     private static VoxelShape[][] createOutlines() {
@@ -139,7 +140,7 @@ public final class EntasisColumnBlock extends Block {
     }
 
     private static VoxelShape shaftOutline(int slice, boolean base) {
-        VoxelShape shape = base ? PLINTH : VoxelShapes.empty();
+        VoxelShape shape = base ? PLINTH : Shapes.empty();
         double[] heights = base ? BASE_HEIGHTS : SHAFT_HEIGHTS;
         for (int band = 1; band < heights.length; band++) {
             double bottom = heights[band - 1];
@@ -147,17 +148,17 @@ public final class EntasisColumnBlock extends Block {
             double middle = (bottom + top) * 0.5;
             double radius = EntasisProfile.radius(slice, middle);
             if (base) radius = Math.max(radius, EntasisProfile.baseRadius(middle));
-            shape = VoxelShapes.union(shape, roundBand(radius, bottom, top));
+            shape = Shapes.or(shape, roundBand(radius, bottom, top));
         }
         return shape;
     }
 
     private static VoxelShape roundBand(double radius, double bottom, double top) {
-        return VoxelShapes.union(box(radius * 0.5, radius, bottom, top),
+        return Shapes.or(box(radius * 0.5, radius, bottom, top),
                 box(radius * 0.85, radius * 0.85, bottom, top), box(radius, radius * 0.5, bottom, top));
     }
 
     private static VoxelShape box(double halfX, double halfZ, double bottom, double top) {
-        return VoxelShapes.cuboid(0.5 - halfX, bottom, 0.5 - halfZ, 0.5 + halfX, top, 0.5 + halfZ);
+        return Shapes.create(0.5 - halfX, bottom, 0.5 - halfZ, 0.5 + halfX, top, 0.5 + halfZ);
     }
 }

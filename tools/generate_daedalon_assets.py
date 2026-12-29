@@ -924,11 +924,7 @@ def self_drop(block_id: str) -> dict[str, object]:
                         "name": f"{NAMESPACE}:{block_id}",
                     }
                 ],
-                "conditions": [
-                    {
-                        "condition": "minecraft:survives_explosion",
-                    }
-                ],
+                "condition": {"type": "minecraft:survives_explosion"},
             }
         ],
     }

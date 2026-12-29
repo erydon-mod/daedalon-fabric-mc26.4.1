@@ -2,7 +2,7 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.MonopterosBlock.Diameter;
 import com.oliver.daedalon.block.MonopterosLightOcclusion;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
 
 /** Keeps the two visible faces of the thin roof on their respective sides of the light barrier. */
 final class MonopterosSurfaceLighting {
@@ -14,7 +14,7 @@ final class MonopterosSurfaceLighting {
         var normal = quad.faceNormal();
         return surface(diameter, (quad.x(0) + quad.x(1) + quad.x(2) + quad.x(3)) * .25f,
                 (quad.y(0) + quad.y(1) + quad.y(2) + quad.y(3)) * .25f,
-                (quad.z(0) + quad.z(1) + quad.z(2) + quad.z(3)) * .25f, normal.x, normal.y, normal.z);
+                (quad.z(0) + quad.z(1) + quad.z(2) + quad.z(3)) * .25f, normal.x(), normal.y(), normal.z());
     }
 
     static Side surface(Diameter diameter, float x, float y, float z, float nx, float ny, float nz) {

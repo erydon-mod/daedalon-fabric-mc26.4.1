@@ -3,20 +3,21 @@ package com.oliver.daedalon.client.model.obj;
 import com.oliver.daedalon.block.LanternBlock;
 import com.oliver.daedalon.block.MonopterosBlock;
 import com.oliver.daedalon.client.model.obj.MonopterosSurfaceLighting.Side;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.BlockRenderView;
-import net.minecraft.world.LightType;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.util.Mth;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.LightLayer;
 
 import java.util.Arrays;
 import java.util.function.ToIntBiFunction;
 
 /** Samples block and sky light at the final positions of placed decorative geometry. */
-public final class DecorSurfaceLighting implements RenderContext.QuadTransform, AutoCloseable {
+public final class DecorSurfaceLighting implements QuadTransform, AutoCloseable {
     private static final ThreadLocal<DecorSurfaceLighting> THREAD_CACHE =
             ThreadLocal.withInitial(DecorSurfaceLighting::new);
     private static final ThreadLocal<int[]> SAMPLED_BLOCK_CHANNEL = ThreadLocal.withInitial(() -> new int[4]);
@@ -28,45 +29,45 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
     private static final int NO_BLOCK_SAMPLE = 1 << LIGHT_BITS;
 
     private final int[] samples = new int[CACHE_VOLUME];
-    private final BlockPos.Mutable cursor = new BlockPos.Mutable();
-    private final RenderContext.QuadTransform raisedBaseFoot = this::seedRaisedBaseFootSky;
+    private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+    private final QuadTransform raisedBaseFoot = this::seedRaisedBaseFootSky;
     private DecorSurfaceLighting nested;
-    private BlockRenderView world;
+    private BlockAndTintGetter world;
     private MonopterosBlock.Diameter dome;
     private boolean preserveBlockLight;
     private int lanternLevel;
     private LanternExteriorLight exterior;
     private boolean exteriorReady;
-    private ToIntBiFunction<LightType, BlockPos> readLight;
+    private ToIntBiFunction<LightLayer, BlockPos> readLight;
     private int originX, originY, originZ;
     private int stamp;
 
     private DecorSurfaceLighting() {}
 
-    DecorSurfaceLighting(ToIntBiFunction<LightType, BlockPos> readLight, BlockPos origin) {
+    DecorSurfaceLighting(ToIntBiFunction<LightLayer, BlockPos> readLight, BlockPos origin) {
         this(readLight, origin, false);
     }
 
-    DecorSurfaceLighting(ToIntBiFunction<LightType, BlockPos> readLight, BlockPos origin, boolean preserveBlockLight) {
+    DecorSurfaceLighting(ToIntBiFunction<LightLayer, BlockPos> readLight, BlockPos origin, boolean preserveBlockLight) {
         this.readLight = readLight;
         start(origin, preserveBlockLight, 0);
     }
 
-    DecorSurfaceLighting(ToIntBiFunction<LightType, BlockPos> readLight, BlockPos origin, int lanternLevel) {
+    DecorSurfaceLighting(ToIntBiFunction<LightLayer, BlockPos> readLight, BlockPos origin, int lanternLevel) {
         this.readLight = readLight;
         start(origin, false, lanternLevel);
     }
 
-    public static DecorSurfaceLighting acquire(BlockRenderView world, BlockPos pos) {
+    public static DecorSurfaceLighting acquire(BlockAndTintGetter world, BlockPos pos) {
         return acquire(world, pos, false);
     }
 
     /** Keep local block light across joins and on metal figures extending beyond their owner. */
-    public static DecorSurfaceLighting acquirePreservingBlockLight(BlockRenderView world, BlockPos pos) {
+    public static DecorSurfaceLighting acquirePreservingBlockLight(BlockAndTintGetter world, BlockPos pos) {
         return acquire(world, pos, true);
     }
 
-    private static DecorSurfaceLighting acquire(BlockRenderView world, BlockPos pos, boolean preserveBlockLight) {
+    private static DecorSurfaceLighting acquire(BlockAndTintGetter world, BlockPos pos, boolean preserveBlockLight) {
         DecorSurfaceLighting lighting = THREAD_CACHE.get();
         while (lighting.world != null) {
             if (lighting.nested == null) lighting.nested = new DecorSurfaceLighting();
@@ -74,12 +75,12 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
         }
         var state = world.getBlockState(pos);
         lighting.world = world;
-        lighting.dome = state.getBlock() instanceof MonopterosBlock ? state.get(MonopterosBlock.DIAMETER) : null;
+        lighting.dome = state.getBlock() instanceof MonopterosBlock ? state.getValue(MonopterosBlock.DIAMETER) : null;
         lighting.start(pos, preserveBlockLight, state.getBlock() instanceof LanternBlock ? LanternBlock.lightLevel(state) : 0);
         return lighting;
     }
 
-    public static void emit(BlockRenderView world, BlockPos pos, RenderContext context, Runnable draw) {
+    public static void emit(BlockAndTintGetter world, BlockPos pos, QuadEmitter context, Runnable draw) {
         if (world == null) {
             draw.run();
             return;
@@ -118,7 +119,7 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
 
     @Override
     public boolean transform(MutableQuadView quad) {
-        if (quad.material().emissive()) return true;
+        if (quad.emissive()) return true;
         var outside = lanternLevel > 0 && ShaderTerrainNormalBridge.isLanternExterior(quad.tag())
                 ? lanternExterior() : null;
         Side side = Side.ALL;
@@ -158,13 +159,13 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
 
     private int neighbourEmission(int x, int y, int z) {
         if (world == null) return 0;
-        return world.getBlockState(cursor.set(originX + x, originY + y, originZ + z)).getLuminance();
+        return world.getBlockState(cursor.set(originX + x, originY + y, originZ + z)).getLightEmission();
     }
 
-    void emitRaisedBase(Mesh base, RenderContext context) {
+    void emitRaisedBase(Mesh base, QuadEmitter context) {
         context.pushTransform(raisedBaseFoot);
         try {
-            base.outputTo(context.getEmitter());
+            base.outputTo(context);
         } finally {
             context.popTransform();
         }
@@ -172,12 +173,12 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
 
     private boolean seedRaisedBaseFootSky(MutableQuadView quad) {
         var face = quad.nominalFace();
-        if (face == null || !face.getAxis().isHorizontal() || quad.material().emissive()) return true;
+        if (face == null || !face.getAxis().isHorizontal() || quad.emissive()) return true;
 
         for (int v = 0; v < 4; v++) {
             if (quad.y(v) != 0.0F) continue;
             float x = quad.x(v) - .5F, z = quad.z(v) - .5F;
-            int x0 = MathHelper.floor(x), z0 = MathHelper.floor(z);
+            int x0 = Mth.floor(x), z0 = Mth.floor(z);
             float fx = x - x0, fz = z - z0;
             float sky = 0;
             boolean corrected = false;
@@ -193,7 +194,7 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
                     if (lower == 0 && upper == 15) {
                         cursor.set(originX + sx, originY - 1, originZ + sz);
                         var floor = world.getBlockState(cursor);
-                        if (floor.getFluidState().isEmpty() && floor.isOpaqueFullCube(world, cursor)) {
+                        if (floor.getFluidState().isEmpty() && floor.isSolidRender()) {
                             lower = upper;
                             corrected = true;
                         }
@@ -210,10 +211,10 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
     }
 
     /** Returns -1 if any cell used by interpolation has different light. */
-    public int uniformLight(Box localBounds) {
-        int minX = MathHelper.floor(localBounds.minX - .5), maxX = MathHelper.ceil(localBounds.maxX - .5);
-        int minY = MathHelper.floor(localBounds.minY - .5), maxY = MathHelper.ceil(localBounds.maxY - .5);
-        int minZ = MathHelper.floor(localBounds.minZ - .5), maxZ = MathHelper.ceil(localBounds.maxZ - .5);
+    public int uniformLight(AABB localBounds) {
+        int minX = Mth.floor(localBounds.minX - .5), maxX = Mth.ceil(localBounds.maxX - .5);
+        int minY = Mth.floor(localBounds.minY - .5), maxY = Mth.ceil(localBounds.maxY - .5);
+        int minZ = Mth.floor(localBounds.minZ - .5), maxZ = Mth.ceil(localBounds.maxZ - .5);
         int first = sample(minX, minY, minZ);
         for (int y = minY; y <= maxY; y++) {
             for (int x = minX; x <= maxX; x++) {
@@ -266,7 +267,7 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
         x -= .5F;
         y -= .5F;
         z -= .5F;
-        int cellX = MathHelper.floor(x), cellY = MathHelper.floor(y), cellZ = MathHelper.floor(z);
+        int cellX = Mth.floor(x), cellY = Mth.floor(y), cellZ = Mth.floor(z);
         float fx = x - cellX, fy = y - cellY, fz = z - cellZ;
         float block = 0, sky = 0, sideWeight = 0, exteriorSky = 0;
         for (int dx = 0; dx <= 1; dx++) {
@@ -317,8 +318,8 @@ public final class DecorSurfaceLighting implements RenderContext.QuadTransform, 
             if (packed >= 0) return packed;
         }
         if (world != null) {
-            return world.getLightLevel(LightType.BLOCK, cursor) | (world.getLightLevel(LightType.SKY, cursor) << 4);
+            return world.getBrightness(LightLayer.BLOCK, cursor) | (world.getBrightness(LightLayer.SKY, cursor) << 4);
         }
-        return readLight.applyAsInt(LightType.BLOCK, cursor) | (readLight.applyAsInt(LightType.SKY, cursor) << 4);
+        return readLight.applyAsInt(LightLayer.BLOCK, cursor) | (readLight.applyAsInt(LightLayer.SKY, cursor) << 4);
     }
 }

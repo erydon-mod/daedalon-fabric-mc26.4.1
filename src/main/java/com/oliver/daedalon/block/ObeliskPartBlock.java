@@ -1,131 +1,133 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.world.WorldView;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.Waterloggable;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.fluid.Fluid;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.IntProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 
 /** Invisible Large-only interaction cells: no item, mesh, block entity or custom ticking. */
-public final class ObeliskPartBlock extends Block implements Waterloggable {
-    public static final IntProperty OFFSET_X = IntProperty.of("offset_x", 0, 2);
-    public static final IntProperty OFFSET_Y = IntProperty.of("offset_y", 0, 4);
-    public static final IntProperty OFFSET_Z = IntProperty.of("offset_z", 0, 2);
-    public static final BooleanProperty WATERLOGGED = Properties.WATERLOGGED;
+public final class ObeliskPartBlock extends Block implements SimpleWaterloggedBlock {
+    public static final IntegerProperty OFFSET_X = IntegerProperty.create("offset_x", 0, 2);
+    public static final IntegerProperty OFFSET_Y = IntegerProperty.create("offset_y", 0, 4);
+    public static final IntegerProperty OFFSET_Z = IntegerProperty.create("offset_z", 0, 2);
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
-    public ObeliskPartBlock(Settings settings) {
-        super(settings.dynamicBounds().noBlockBreakParticles());
-        setDefaultState(getStateManager().getDefaultState().with(OFFSET_X, 1).with(OFFSET_Y, 0)
-                .with(OFFSET_Z, 1).with(WATERLOGGED, false));
+    public ObeliskPartBlock(Properties properties) {
+        super(properties.dynamicShape().noTerrainParticles());
+        registerDefaultState(getStateDefinition().any().setValue(OFFSET_X, 1).setValue(OFFSET_Y, 0)
+                .setValue(OFFSET_Z, 1).setValue(WATERLOGGED, false));
     }
-    @Override protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(OFFSET_X, OFFSET_Y, OFFSET_Z, WATERLOGGED);
     }
-    public BlockState stateForOffset(BlockPos offset) {
-        return getDefaultState().with(OFFSET_X, offset.getX() + 1).with(OFFSET_Y, offset.getY()).with(OFFSET_Z, offset.getZ() + 1);
+    public BlockState stateForOffset(BlockPos move) {
+        return defaultBlockState().setValue(OFFSET_X, move.getX() + 1).setValue(OFFSET_Y, move.getY()).setValue(OFFSET_Z, move.getZ() + 1);
     }
     public static BlockPos anchorPos(BlockPos pos, BlockState state) {
-        return pos.add(1 - state.get(OFFSET_X), -state.get(OFFSET_Y), 1 - state.get(OFFSET_Z));
+        return pos.offset(1 - state.getValue(OFFSET_X), -state.getValue(OFFSET_Y), 1 - state.getValue(OFFSET_Z));
     }
-    public static BlockPos resolveAnchorPos(BlockView world, BlockPos pos, BlockState state) {
+    public static BlockPos resolveAnchorPos(BlockGetter world, BlockPos pos, BlockState state) {
         BlockPos anchor = anchorPos(pos, state);
         BlockState owner = world.getBlockState(anchor);
-        return owner.getBlock() instanceof SizedDecorBlock && owner.get(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE
+        return owner.getBlock() instanceof SizedDecorBlock && owner.getValue(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE
                 && ObeliskPartsGeometry.contains(owner, pos.subtract(anchor)) ? anchor : null;
     }
     public static boolean isOwnedBy(BlockState state, BlockPos pos, BlockPos anchor) {
         return state.getBlock() instanceof ObeliskPartBlock && anchorPos(pos, state).equals(anchor);
     }
-    public static boolean isOrphaned(BlockView world, BlockPos pos, BlockState state) {
+    public static boolean isOrphaned(BlockGetter world, BlockPos pos, BlockState state) {
         return state.getBlock() instanceof ObeliskPartBlock && resolveAnchorPos(world, pos, state) == null;
     }
-    @Override public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    @Override public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         return partShape(state, world, pos);
     }
-    @Override public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    @Override public VoxelShape getCollisionShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         return partShape(state, world, pos);
     }
-    private static VoxelShape partShape(BlockState state, BlockView world, BlockPos pos) {
+    private static VoxelShape partShape(BlockState state, BlockGetter world, BlockPos pos) {
         BlockPos anchor = resolveAnchorPos(world, pos, state);
-        return anchor == null ? VoxelShapes.empty() : ObeliskPartsGeometry.collision(world.getBlockState(anchor),
-                state.get(OFFSET_X) - 1, state.get(OFFSET_Y), state.get(OFFSET_Z) - 1);
+        return anchor == null ? Shapes.empty() : ObeliskPartsGeometry.collision(world.getBlockState(anchor),
+                state.getValue(OFFSET_X) - 1, state.getValue(OFFSET_Y), state.getValue(OFFSET_Z) - 1);
     }
-    @Override public boolean canReplace(BlockState state, ItemPlacementContext context) {
-        return TallDecorPlacement.placingIntoHelper(context) || isOrphaned(context.getWorld(), context.getBlockPos(), state);
+    @Override public boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
+        return TallDecorPlacement.placingIntoHelper(context) || isOrphaned(context.getLevel(), context.getClickedPos(), state);
     }
-    @Override public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) { return VoxelShapes.empty(); }
+    @Override public VoxelShape getOcclusionShape(BlockState state) { return Shapes.empty(); }
     // Lighting may run off-thread: these must never resolve an owner or ask for a dynamic outline.
-    @Override public int getOpacity(BlockState state, BlockView world, BlockPos pos) { return 0; }
-    @Override public boolean isTransparent(BlockState state, BlockView world, BlockPos pos) { return true; }
-    @Override public BlockRenderType getRenderType(BlockState state) { return BlockRenderType.INVISIBLE; }
-    @Override public ItemStack getPickStack(WorldView world, BlockPos pos, BlockState state) {
+    @Override public int getLightDampening(BlockState state) { return 0; }
+    @Override public boolean propagatesSkylightDown(BlockState state) { return true; }
+    @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.INVISIBLE; }
+    @Override public ItemStack getCloneItemStack(LevelReader world, BlockPos pos, BlockState state, boolean includeData) {
         BlockPos anchor = resolveAnchorPos(world, pos, state);
-        return anchor == null ? ItemStack.EMPTY : world.getBlockState(anchor).getBlock().asItem().getDefaultStack();
+        return anchor == null ? ItemStack.EMPTY : world.getBlockState(anchor).getBlock().asItem().getDefaultInstance();
     }
-    @Override public BlockState onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-        if (!world.isClient) {
+    @Override public BlockState playerWillDestroy(Level world, BlockPos pos, BlockState state, Player player) {
+        if (!world.isClientSide()) {
             BlockPos anchor = resolveAnchorPos(world, pos, state);
-            if (anchor != null) world.breakBlock(anchor, !player.isCreative(), player);
+            if (anchor != null) world.destroyBlock(anchor, !player.isCreative(), player);
         }
-        return super.onBreak(world, pos, state, player);
+        return super.playerWillDestroy(world, pos, state, player);
     }
-    @Override public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState next, boolean moved) {
+    @Override public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState next = world.getBlockState(pos);
         // World.breakBlock leaves the previous fluid in the cell. Installing another block leaves the owner intact.
-        if (!world.isClient && next == state.getFluidState().getBlockState()) {
+        if (!world.isClientSide() && next == state.getFluidState().createLegacyBlock()) {
             BlockPos anchor = resolveAnchorPos(world, pos, state);
-            if (anchor != null) world.breakBlock(anchor, true);
+            if (anchor != null) world.destroyBlock(anchor, true);
         }
-        super.onStateReplaced(state, world, pos, next, moved);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
     }
     @Override public FluidState getFluidState(BlockState state) {
-        return state.get(WATERLOGGED) ? Fluids.WATER.getStill(false) : super.getFluidState(state);
+        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
     }
-    @Override public boolean canFillWithFluid(PlayerEntity player, BlockView world, BlockPos pos, BlockState state, Fluid fluid) {
+    @Override public boolean canPlaceLiquid(net.minecraft.world.entity.LivingEntity player, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
         BlockPos anchor = resolveAnchorPos(world, pos, state);
-        return anchor != null && !state.get(WATERLOGGED) && fluid == Fluids.WATER
+        return anchor != null && !state.getValue(WATERLOGGED) && fluid.getType() == Fluids.WATER
                 && ObeliskPartsGeometry.allowsWater(world.getBlockState(anchor),
-                state.get(OFFSET_X) - 1, state.get(OFFSET_Y), state.get(OFFSET_Z) - 1);
+                state.getValue(OFFSET_X) - 1, state.getValue(OFFSET_Y), state.getValue(OFFSET_Z) - 1);
     }
-    @Override public boolean tryFillWithFluid(WorldAccess world, BlockPos pos, BlockState state, FluidState fluid) {
-        if (!canFillWithFluid(null, world, pos, state, fluid.getFluid())) return false;
-        if (!world.isClient()) {
-            world.setBlockState(pos, state.with(WATERLOGGED, true), Block.NOTIFY_ALL);
-            world.scheduleFluidTick(pos, Fluids.WATER, Fluids.WATER.getTickRate(world));
+    @Override public boolean placeLiquid(LevelAccessor world, BlockPos pos, BlockState state, FluidState fluid) {
+        if (!canPlaceLiquid(null, world, pos, state, fluid)) return false;
+        if (!world.isClientSide()) {
+            world.setBlock(pos, state.setValue(WATERLOGGED, true), Block.UPDATE_ALL);
+            world.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(world));
         }
         return true;
     }
-    @Override public BlockState getStateForNeighborUpdate(BlockState state, Direction direction, BlockState neighbor,
-                                                         WorldAccess world, BlockPos pos, BlockPos neighborPos) {
-        if (state.get(WATERLOGGED)) world.scheduleFluidTick(pos, Fluids.WATER, Fluids.WATER.getTickRate(world));
-        return super.getStateForNeighborUpdate(state, direction, neighbor, world, pos, neighborPos);
+    @Override public BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader world,
+                net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction direction,
+                BlockPos neighborPos, BlockState neighbor, net.minecraft.util.RandomSource random) {
+        if (state.getValue(WATERLOGGED)) ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(world));
+        return super.updateShape(state, world, ticks, pos, direction, neighborPos, neighbor, random);
     }
-    @Override public BlockState rotate(BlockState state, BlockRotation rotation) {
-        int x = state.get(OFFSET_X) - 1, z = state.get(OFFSET_Z) - 1;
-        return state.with(OFFSET_X, FountainPartOffsetTransform.rotatedX(x, z, rotation) + 1)
-                .with(OFFSET_Z, FountainPartOffsetTransform.rotatedZ(x, z, rotation) + 1);
+    @Override public BlockState rotate(BlockState state, Rotation rotation) {
+        int x = state.getValue(OFFSET_X) - 1, z = state.getValue(OFFSET_Z) - 1;
+        return state.setValue(OFFSET_X, FountainPartOffsetTransform.rotatedX(x, z, rotation) + 1)
+                .setValue(OFFSET_Z, FountainPartOffsetTransform.rotatedZ(x, z, rotation) + 1);
     }
-    @Override public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return state.with(OFFSET_X, FountainPartOffsetTransform.mirroredX(state.get(OFFSET_X) - 1, mirror) + 1)
-                .with(OFFSET_Z, FountainPartOffsetTransform.mirroredZ(state.get(OFFSET_Z) - 1, mirror) + 1);
+    @Override public BlockState mirror(BlockState state, Mirror mirror) {
+        return state.setValue(OFFSET_X, FountainPartOffsetTransform.mirroredX(state.getValue(OFFSET_X) - 1, mirror) + 1)
+                .setValue(OFFSET_Z, FountainPartOffsetTransform.mirroredZ(state.getValue(OFFSET_Z) - 1, mirror) + 1);
     }
 }

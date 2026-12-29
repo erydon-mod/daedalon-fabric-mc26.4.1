@@ -1,9 +1,9 @@
 package com.oliver.daedalon.item;
 
 import com.oliver.daedalon.block.DecorOrientation;
-import net.minecraft.block.BlockState;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.math.Direction;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.core.Direction;
 
 /** One clockwise eight-position control backed by the existing saved pose. */
 public final class DecorRotationControl {
@@ -18,13 +18,13 @@ public final class DecorRotationControl {
     private DecorRotationControl() { }
 
     public static boolean appliesTo(BlockState state) {
-        return state.contains(Properties.HORIZONTAL_FACING) && state.contains(DecorOrientation.PROPERTY);
+        return state.hasProperty(BlockStateProperties.HORIZONTAL_FACING) && state.hasProperty(DecorOrientation.PROPERTY);
     }
 
     public static BlockState cycle(BlockState state, boolean backwards) {
         int next = Math.floorMod(index(state) + (backwards ? -1 : 1), 8);
-        return state.with(Properties.HORIZONTAL_FACING, FACINGS[next / 2])
-                .with(DecorOrientation.PROPERTY, next % 2 == 0
+        return state.setValue(BlockStateProperties.HORIZONTAL_FACING, FACINGS[next / 2])
+                .setValue(DecorOrientation.PROPERTY, next % 2 == 0
                         ? DecorOrientation.STRAIGHT : DecorOrientation.DIAGONAL);
     }
 
@@ -33,13 +33,13 @@ public final class DecorRotationControl {
     }
 
     private static int index(BlockState state) {
-        int cardinal = switch (state.get(Properties.HORIZONTAL_FACING)) {
+        int cardinal = switch (state.getValue(BlockStateProperties.HORIZONTAL_FACING)) {
             case NORTH -> 0;
             case EAST -> 1;
             case SOUTH -> 2;
             case WEST -> 3;
             default -> throw new IllegalArgumentException("Decor facing must be horizontal");
         };
-        return cardinal * 2 + state.get(DecorOrientation.PROPERTY).ordinal();
+        return cardinal * 2 + state.getValue(DecorOrientation.PROPERTY).ordinal();
     }
 }

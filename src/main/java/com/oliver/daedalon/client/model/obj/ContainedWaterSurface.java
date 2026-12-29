@@ -3,11 +3,10 @@ package com.oliver.daedalon.client.model.obj;
 import com.oliver.daedalon.block.AnthophorosFillProfile;
 import com.oliver.daedalon.block.FountainWaterShape;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
-import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,7 +39,7 @@ final class ContainedWaterSurface {
 
     private ContainedWaterSurface(Shape shape) {
         var result = new FloatArrayList();
-        float phase = ContentsTexturePhase.offset(shape.phase);
+        float phase = ContentsTexturePhase.relative(shape.phase);
         if (shape.outline != null) {
             addMeasuredOutline(result, shape.outline, shape.scale, phase);
         } else {
@@ -145,7 +144,7 @@ final class ContainedWaterSurface {
         result.add(patch.v(vertex));
     }
 
-    void emit(QuadEmitter emitter, Sprite sprite, RenderMaterial material, float height, int color, int waterTag) {
+    void emit(QuadEmitter emitter, TextureAtlasSprite sprite, float height, int color, int waterTag) {
         for (int start = 0; start < quads.length; start += 16) {
             for (int vertex = 0; vertex < 4; vertex++) {
                 int index = start + vertex * 4;
@@ -154,11 +153,11 @@ final class ContainedWaterSurface {
                 emitter.normal(vertex, 0, 1, 0);
             }
             emitter.color(color, color, color, color);
-            emitter.material(material);
+            emitter.chunkLayer(net.minecraft.client.renderer.chunk.ChunkSectionLayer.TRANSLUCENT).ambientOcclusion(net.fabricmc.fabric.api.util.TriState.FALSE);
             emitter.cullFace(null);
             emitter.nominalFace(Direction.UP);
             emitter.tag(waterTag);
-            emitter.spriteBake(sprite, MutableQuadView.BAKE_NORMALIZED);
+            emitter.materialBake(new net.minecraft.client.resources.model.sprite.Material.Baked(sprite, false), MutableQuadView.BAKE_NORMALIZED);
             emitter.emit();
         }
     }

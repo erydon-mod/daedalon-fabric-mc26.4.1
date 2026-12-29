@@ -101,16 +101,16 @@ public final class GlauxIntentModel {
         Tokens tokens = tokenize(text.substring(0, Math.min(2000, text.length())));
         double[] vector = new double[dimensions];
         for (int token : tokens.ids) {
-            int offset = token * dimensions;
-            for (int d = 0; d < dimensions; d++) vector[d] += embedding[offset + d] * (double) embeddingScale[token];
+            int move = token * dimensions;
+            for (int d = 0; d < dimensions; d++) vector[d] += embedding[move + d] * (double) embeddingScale[token];
         }
         normalise(vector);
         int classes = intents.length;
         double[][] top = new double[classes][3];
         for (double[] values : top) Arrays.fill(values, Double.NEGATIVE_INFINITY);
         for (int p = 0; p < prototypeClasses.length; p++) {
-            double score = 0; int offset = p * dimensions;
-            for (int d = 0; d < dimensions; d++) score += vector[d] * prototypes[offset + d] * prototypeScale[p];
+            double score = 0; int move = p * dimensions;
+            for (int d = 0; d < dimensions; d++) score += vector[d] * prototypes[move + d] * prototypeScale[p];
             double[] values = top[prototypeClasses[p]];
             if (score > values[0]) { values[2] = values[1]; values[1] = values[0]; values[0] = score; }
             else if (score > values[1]) { values[2] = values[1]; values[1] = score; }

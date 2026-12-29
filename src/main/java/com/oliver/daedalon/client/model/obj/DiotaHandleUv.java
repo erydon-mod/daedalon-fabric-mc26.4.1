@@ -1,12 +1,12 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.UrnBlock;
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 import java.util.List;
 
 /** All three sizes share a physical texture density on Diota's finite handle sprite. */
 final class DiotaHandleUv {
-    static final Identifier TEXTURE = Identifier.of("daedalon", "block/urn_diota_bronze_handles");
+    static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("daedalon", "block/urn_diota_bronze_handles");
 
     private DiotaHandleUv() {}
 

@@ -1,46 +1,47 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.world.WorldView;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.piston.PistonBehavior;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.state.StateManager;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 
 /** A static one-metre suspension extension shared by every lantern material. */
 public final class LanternChainBlock extends Block {
-    public LanternChainBlock(Settings settings) {
-        super(settings.dynamicBounds().nonOpaque().noBlockBreakParticles().pistonBehavior(PistonBehavior.BLOCK));
-        setDefaultState(getStateManager().getDefaultState().with(LanternBlock.SIZE,LanternBlock.Size.LARGE).with(LanternBlock.CANOPY,false));
+    public LanternChainBlock(Properties properties) {
+        super(properties.dynamicShape().noOcclusion().noTerrainParticles().pushReaction(PushReaction.IMMOVEABLE));
+        registerDefaultState(getStateDefinition().any().setValue(LanternBlock.SIZE,LanternBlock.Size.LARGE).setValue(LanternBlock.CANOPY,false));
     }
-    @Override protected void appendProperties(StateManager.Builder<Block,BlockState> builder) { builder.add(LanternBlock.SIZE,LanternBlock.CANOPY); }
-    @Override public VoxelShape getOutlineShape(BlockState state,BlockView world,BlockPos pos,ShapeContext context) { return LanternGeometry.chain(state.get(LanternBlock.SIZE),state.get(LanternBlock.CANOPY)); }
-    @Override public VoxelShape getCollisionShape(BlockState state,BlockView world,BlockPos pos,ShapeContext context) { return getOutlineShape(state,world,pos,context); }
-    @Override public VoxelShape getCullingShape(BlockState state,BlockView world,BlockPos pos) { return VoxelShapes.empty(); }
-    @Override public int getOpacity(BlockState state,BlockView world,BlockPos pos) { return 0; }
-    @Override public boolean isTransparent(BlockState state,BlockView world,BlockPos pos) { return true; }
-    @Override public ItemStack getPickStack(WorldView world,BlockPos pos,BlockState state) {
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(LanternBlock.SIZE,LanternBlock.CANOPY); }
+    @Override public VoxelShape getShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context) { return LanternGeometry.chain(state.getValue(LanternBlock.SIZE),state.getValue(LanternBlock.CANOPY)); }
+    @Override public VoxelShape getCollisionShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context) { return getShape(state,world,pos,context); }
+    @Override public VoxelShape getOcclusionShape(BlockState state) { return Shapes.empty(); }
+    @Override public int getLightDampening(BlockState state) { return 0; }
+    @Override public boolean propagatesSkylightDown(BlockState state) { return true; }
+    @Override public ItemStack getCloneItemStack(LevelReader world,BlockPos pos,BlockState state, boolean includeData) {
         BlockPos owner=LanternPlacement.resolveOwner(world,pos);
-        return owner==null?ItemStack.EMPTY:world.getBlockState(owner).getBlock().getPickStack(world,owner,world.getBlockState(owner));
+        return owner==null?ItemStack.EMPTY:world.getBlockState(owner).getCloneItemStack(world, owner, includeData);
     }
-    @Override public BlockState onBreak(World world,BlockPos pos,BlockState state,PlayerEntity player) {
+    @Override public BlockState playerWillDestroy(Level world,BlockPos pos,BlockState state,Player player) {
         BlockPos owner=LanternPlacement.resolveOwner(world,pos);
-        if (!world.isClient && owner!=null) world.breakBlock(owner,!player.isCreative(),player);
-        return super.onBreak(world,pos,state,player);
+        if (!world.isClientSide() && owner!=null) world.destroyBlock(owner,!player.isCreative(),player);
+        return super.playerWillDestroy(world,pos,state,player);
     }
-    @Override public void onStateReplaced(BlockState state,World world,BlockPos pos,BlockState next,boolean moved) {
-        if (!world.isClient && !(next.getBlock() instanceof LanternChainBlock)) {
-            BlockPos owner=LanternPlacement.resolveOwner(world,pos.down());
-            if (owner!=null && world.getBlockState(owner).get(LanternBlock.MOUNT)==LanternBlock.Mount.HANGING) world.breakBlock(owner,true);
+    @Override public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState next = world.getBlockState(pos);
+        if (!world.isClientSide() && !(next.getBlock() instanceof LanternChainBlock)) {
+            BlockPos owner=LanternPlacement.resolveOwner(world,pos.below());
+            if (owner!=null && world.getBlockState(owner).getValue(LanternBlock.MOUNT)==LanternBlock.Mount.HANGING) world.destroyBlock(owner,true);
             LanternPlacement.clearChainAbove(world,pos);
         }
-        super.onStateReplaced(state,world,pos,next,moved);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
     }
 }

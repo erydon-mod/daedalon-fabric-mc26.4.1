@@ -1,13 +1,13 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.LanternBlock;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
 import java.util.Objects;
@@ -22,7 +22,7 @@ final class LanternMeshParts {
     private final int glassTag;
     private record BodyComponents(List<String> off,List<String> on) {}
     private static final List<BodyComponents> BODY_COMPONENTS=java.util.Arrays.stream(LanternBlock.Mount.values())
-            .map(mount->new BodyComponents(List.of(mount.asString()),List.of(mount.asString(),mount.asString()+"_flame"))).toList();
+            .map(mount->new BodyComponents(List.of(mount.getSerializedName()),List.of(mount.getSerializedName(),mount.getSerializedName()+"_flame"))).toList();
     LanternMeshParts(Map<String,Mesh> parts,boolean hardware,int glassTag) {
         this.parts=Map.copyOf(parts);this.hardware=hardware;this.glassTag=glassTag;
         if(hardware) {
@@ -30,20 +30,20 @@ final class LanternMeshParts {
             icon=require("full_chain");
         } else {
             for(var mount:LanternBlock.Mount.values()) for(String key:bodyComponents(mount,true)) require(key);
-            var renderer=Objects.requireNonNull(RendererAccess.INSTANCE.getRenderer());
-            var builder=renderer.meshBuilder();
+            var renderer=Objects.requireNonNull(Renderer.get());
+            var builder=renderer.mutableMesh();
             require("pier").forEach(q->{
-                if(ShaderTerrainNormalBridge.decodeObjMaterialTag(q.tag())!=glassTag) builder.getEmitter().copyFrom(q).emit();
+                if(ShaderTerrainNormalBridge.decodeObjMaterialTag(q.tag())!=glassTag) builder.emitter().copyFrom(q).emit();
             });
             // Clear panes must not mask the burner in the nearest-surface icon rasterizer.
-            icon=builder.build();
+            icon=builder.immutableCopy();
         }
     }
     static boolean isPath(String path) { return path.startsWith("models/mesh/lantern_"); }
     static String componentKey(String object) {
-        for(var mount:LanternBlock.Mount.values()) if(object.equals(mount.asString()+"_flame")
-                || object.startsWith(mount.asString()+"_flame_")) return mount.asString()+"_flame";
-        for(var mount:LanternBlock.Mount.values()) if(object.startsWith(mount.asString()+"_")) return mount.asString();
+        for(var mount:LanternBlock.Mount.values()) if(object.equals(mount.getSerializedName()+"_flame")
+                || object.startsWith(mount.getSerializedName()+"_flame_")) return mount.getSerializedName()+"_flame";
+        for(var mount:LanternBlock.Mount.values()) if(object.startsWith(mount.getSerializedName()+"_")) return mount.getSerializedName();
         return object;
     }
     static List<String> bodyComponents(LanternBlock.Mount mount,boolean lit) {
@@ -56,8 +56,8 @@ final class LanternMeshParts {
 
     /** Built only on an Axiom template cache miss, never while drawing each billboard. */
     Mesh previewMesh(LanternPreview preview, LanternMeshParts suspension, int leadTag) {
-        var builder=Objects.requireNonNull(RendererAccess.INSTANCE.getRenderer()).meshBuilder();
-        QuadEmitter emitter=builder.getEmitter();
+        var builder=Objects.requireNonNull(Renderer.get()).mutableMesh();
+        QuadEmitter emitter=builder.emitter();
         var components=bodyComponents(preview.mount(),preview.lit());
         for(int i=0;i<components.size();i++) {
             var transform=i==0?LanternMeshTransform.forMount(preview.mount(),preview.size(),preview.facing())
@@ -66,8 +66,8 @@ final class LanternMeshParts {
             if(ShaderTerrainNormalBridge.decodeObjMaterialTag(q.tag())==glassTag) return;
             emitter.copyFrom(q);
             transform.transform(emitter);
-            var offset = preview.supportOffset();
-            for (int v=0; v<4; v++) emitter.pos(v, emitter.x(v)+(float)offset.x, emitter.y(v)+(float)offset.y, emitter.z(v)+(float)offset.z);
+            var relative = preview.supportOffset();
+            for (int v=0; v<4; v++) emitter.pos(v, emitter.x(v)+(float)relative.x, emitter.y(v)+(float)relative.y, emitter.z(v)+(float)relative.z);
             emitter.emit();
             });
         }
@@ -77,7 +77,7 @@ final class LanternMeshParts {
             for(var component:suspensionPreviewComponents(preview))
                 suspension.appendPreview(emitter,component.key(),component.yOffset(),leadTag);
         }
-        return builder.build();
+        return builder.immutableCopy();
     }
 
     static List<PreviewComponent> suspensionPreviewComponents(LanternPreview preview) {
@@ -99,39 +99,39 @@ final class LanternMeshParts {
             emitter.emit();
         });
     }
-    void emitBody(BlockState state,RenderContext context) {
-        var mount=state.get(LanternBlock.MOUNT);
-        var components=bodyComponents(mount,state.get(LanternBlock.LIT));
+    void emitBody(BlockState state,QuadEmitter context) {
+        var mount=state.getValue(LanternBlock.MOUNT);
+        var components=bodyComponents(mount,state.getValue(LanternBlock.LIT));
         for(int i=0;i<components.size();i++) {
             context.pushTransform(i==0?LanternMeshTransform.forState(state)
-                    :LanternMeshTransform.forFlame(mount,state.get(LanternBlock.SIZE),state.get(LanternBlock.FACING)));
-            try { require(components.get(i)).outputTo(context.getEmitter()); }
+                    :LanternMeshTransform.forFlame(mount,state.getValue(LanternBlock.SIZE),state.getValue(LanternBlock.FACING)));
+            try { require(components.get(i)).outputTo(context); }
             finally { context.popTransform(); }
         }
     }
-    void emitWorldBody(BlockState state, RenderContext context, BlockPos pos, Vec3d offset, LanternSurfaceEmitter surfaces) {
-        var mount=state.get(LanternBlock.MOUNT);
-        var components=bodyComponents(mount,state.get(LanternBlock.LIT));
+    void emitWorldBody(BlockState state, QuadEmitter context, BlockPos pos, Vec3 relative, LanternSurfaceEmitter surfaces) {
+        var mount=state.getValue(LanternBlock.MOUNT);
+        var components=bodyComponents(mount,state.getValue(LanternBlock.LIT));
         for(int i=0;i<components.size();i++) surfaces.emit(require(components.get(i)),
-                i==0?LanternMeshTransform.forState(state):LanternMeshTransform.forFlame(mount,state.get(LanternBlock.SIZE),state.get(LanternBlock.FACING)),
-                offset,pos,context);
+                i==0?LanternMeshTransform.forState(state):LanternMeshTransform.forFlame(mount,state.getValue(LanternBlock.SIZE),state.getValue(LanternBlock.FACING)),
+                relative,pos,context);
     }
-    void emitSuspension(LanternBlock.Size size,boolean half,boolean canopy,RenderContext context) {
+    void emitSuspension(LanternBlock.Size size,boolean half,boolean canopy,QuadEmitter context) {
         String suffix=size==LanternBlock.Size.SMALL?"_small":"";
         context.pushTransform(half?LanternMeshTransform.HALF_CHAIN:LanternMeshTransform.FULL_CHAIN);
-        try { require((half?"half_chain":"full_chain")+suffix).outputTo(context.getEmitter()); }
+        try { require((half?"half_chain":"full_chain")+suffix).outputTo(context); }
         finally { context.popTransform(); }
         if(canopy) {
             context.pushTransform(LanternMeshTransform.CANOPY);
-            try { require("canopy"+suffix).outputTo(context.getEmitter()); }
+            try { require("canopy"+suffix).outputTo(context); }
             finally { context.popTransform(); }
         }
     }
-    void emitWorldSuspension(LanternBlock.Size size,boolean half,boolean canopy,RenderContext context,
+    void emitWorldSuspension(LanternBlock.Size size,boolean half,boolean canopy,QuadEmitter context,
                              BlockPos pos,LanternSurfaceEmitter surfaces,int leadTag) {
         String suffix=size==LanternBlock.Size.SMALL?"_small":"";
         surfaces.emit(require((half?"half_chain":"full_chain")+suffix),
-                half?LanternMeshTransform.HALF_CHAIN:LanternMeshTransform.FULL_CHAIN,Vec3d.ZERO,pos,context,leadTag);
-        if(canopy) surfaces.emit(require("canopy"+suffix),LanternMeshTransform.CANOPY,Vec3d.ZERO,pos,context,leadTag);
+                half?LanternMeshTransform.HALF_CHAIN:LanternMeshTransform.FULL_CHAIN,Vec3.ZERO,pos,context,leadTag);
+        if(canopy) surfaces.emit(require("canopy"+suffix),LanternMeshTransform.CANOPY,Vec3.ZERO,pos,context,leadTag);
     }
 }

@@ -10,11 +10,9 @@
           "name": "daedalon:aganite_greek_ionic_capital"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

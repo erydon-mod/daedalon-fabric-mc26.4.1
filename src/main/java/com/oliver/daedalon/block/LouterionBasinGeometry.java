@@ -1,11 +1,11 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.ArrayVoxelShape;
-import net.minecraft.util.shape.BitSetVoxelSet;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.shapes.ArrayVoxelShape;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +74,7 @@ final class LouterionBasinGeometry {
     }
 
     VoxelShape part(boolean wetOutline, int x, int y, int z) {
-        if (x < -1 || x > 1 || y < 0 || y > 1 || z < -1 || z > 1) return VoxelShapes.empty();
+        if (x < -1 || x > 1 || y < 0 || y > 1 || z < -1 || z > 1) return Shapes.empty();
         return (wetOutline ? largeWetOutlineParts : largeCollisionParts)[partIndex(x, y, z)];
     }
 
@@ -82,7 +82,7 @@ final class LouterionBasinGeometry {
         double[] xGrid = horizontalGrid(0.5D, scale);
         double[] zGrid = horizontalGrid(halfDepth, scale);
         double[] yGrid = new double[bands.length + 1];
-        BitSetVoxelSet stone = new BitSetVoxelSet(HORIZONTAL_STEPS, bands.length, HORIZONTAL_STEPS);
+        BitSetDiscreteVoxelShape stone = new BitSetDiscreteVoxelShape(HORIZONTAL_STEPS, bands.length, HORIZONTAL_STEPS);
         for (int y = 0; y < bands.length; y++) {
             double[] band = bands[y];
             yGrid[y + 1] = band[0] * scale;
@@ -98,7 +98,7 @@ final class LouterionBasinGeometry {
                     double nearSquared = xNear * xNear + zNear * zNear;
                     if (nearSquared < outer * outer
                             && (nearSquared < core * core || xFar * xFar + zFar * zFar > inner * inner)) {
-                        stone.set(x, y, z);
+                        stone.fill(x, y, z);
                     }
                 }
             }
@@ -107,8 +107,8 @@ final class LouterionBasinGeometry {
         VoxelShape wetOutline = shell;
         for (FountainWaterShape water : surfaces) {
             double level = water.surfaceY() * scale;
-            wetOutline = VoxelShapes.combine(wetOutline,
-                    water.prism(scale, level - scale / 128.0D, level, true), BooleanBiFunction.OR);
+            wetOutline = Shapes.joinUnoptimized(wetOutline,
+                    water.prism(scale, level - scale / 128.0D, level, true), BooleanOp.OR);
         }
         return new Profile(shell, wetOutline);
     }
@@ -163,7 +163,7 @@ final class LouterionBasinGeometry {
 
     // Expose Minecraft's irregular-height voxel constructor without repeating shape unions for every band.
     private static final class RadialVoxels extends ArrayVoxelShape {
-        private RadialVoxels(BitSetVoxelSet set, double[] x, double[] y, double[] z) {
+        private RadialVoxels(BitSetDiscreteVoxelShape set, double[] x, double[] y, double[] z) {
             super(set, x, y, z);
         }
     }

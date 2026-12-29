@@ -1,10 +1,10 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,14 +36,14 @@ final class DecorAssemblyShapesTest {
         for (int turn = 0; turn < 4; turn++) {
             double angle = turn * Math.PI / 2;
             double x = .5 + radius * Math.cos(angle), z = .5 + radius * Math.sin(angle);
-            Vec3d above = new Vec3d(x, stone.getMax(Direction.Axis.Y) + 1, z);
-            Vec3d below = new Vec3d(x, -.1, z);
-            BlockHitResult stoneHit = stone.raycast(above, below, BlockPos.ORIGIN);
-            BlockHitResult waterHit = wet.raycast(above, below, BlockPos.ORIGIN);
+            Vec3 above = new Vec3(x, stone.max(Direction.Axis.Y) + 1, z);
+            Vec3 below = new Vec3(x, -.1, z);
+            BlockHitResult stoneHit = stone.clip(above, below, BlockPos.ZERO);
+            BlockHitResult waterHit = wet.clip(above, below, BlockPos.ZERO);
             assertNotNull(stoneHit, "A ray into the open vessel must reach the stone floor");
             assertNotNull(waterHit);
-            assertEquals(level, waterHit.getPos().y, 1e-6, "The wet waterline is selectable");
-            assertTrue(stoneHit.getPos().y < level, "A player can enter the water above the stone floor");
+            assertEquals(level, waterHit.getLocation().y, 1e-6, "The wet waterline is selectable");
+            assertTrue(stoneHit.getLocation().y < level, "A player can enter the water above the stone floor");
         }
     }
 
@@ -57,9 +57,9 @@ final class DecorAssemblyShapesTest {
 
     @Test void theFiveMetreObeliskTapersAboveItsBase() {
         VoxelShape model = MeshVoxelShapes.pose("monument_obeliskos", 0, 5.0/3, 5.0/3, 5.0/3, .5, 0, .5);
-        Vec3d start = new Vec3d(1.05, .1, -1);
-        Vec3d end = new Vec3d(1.05, .1, 2);
-        assertNotNull(model.raycast(start, end, BlockPos.ORIGIN));
-        assertNull(model.raycast(start.add(0, 4.6, 0), end.add(0, 4.6, 0), BlockPos.ORIGIN));
+        Vec3 start = new Vec3(1.05, .1, -1);
+        Vec3 end = new Vec3(1.05, .1, 2);
+        assertNotNull(model.clip(start, end, BlockPos.ZERO));
+        assertNull(model.clip(start.add(0, 4.6, 0), end.add(0, 4.6, 0), BlockPos.ZERO));
     }
 }

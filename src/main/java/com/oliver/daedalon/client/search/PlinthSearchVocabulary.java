@@ -1,9 +1,9 @@
 package com.oliver.daedalon.client.search;
 
 import com.oliver.daedalon.block.PlinthBlock;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 import java.util.Locale;
@@ -18,7 +18,7 @@ public final class PlinthSearchVocabulary {
             return List.of();
         }
         return List.of("fountain", "fountains", "fountain plinth", "tiered fountain", "water feature",
-                Text.translatable("search.daedalon.plinth.fountain").getString(),
+                Component.translatable("search.daedalon.plinth.fountain").getString(),
                 DaedalonCatalogue.formName("fountains").getString());
     }
 

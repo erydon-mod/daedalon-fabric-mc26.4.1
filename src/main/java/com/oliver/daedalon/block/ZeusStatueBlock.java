@@ -1,6 +1,6 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 
 /** A south-authored, pedestal-supported Zeus statue. */
 public final class ZeusStatueBlock extends StatueBlock {
@@ -17,7 +17,7 @@ public final class ZeusStatueBlock extends StatueBlock {
             "zeus_statue"
     );
 
-    public ZeusStatueBlock(Settings settings) {
-        super(settings, PROFILE);
+    public ZeusStatueBlock(Properties properties) {
+        super(properties, PROFILE);
     }
 }

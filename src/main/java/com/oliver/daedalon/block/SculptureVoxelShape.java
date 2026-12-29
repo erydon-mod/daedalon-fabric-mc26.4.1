@@ -1,10 +1,10 @@
 package com.oliver.daedalon.block;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import net.minecraft.util.shape.ArrayVoxelShape;
-import net.minecraft.util.shape.BitSetVoxelSet;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.phys.shapes.ArrayVoxelShape;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.Arrays;
 import java.util.BitSet;
@@ -23,7 +23,7 @@ final class SculptureVoxelShape extends ArrayVoxelShape {
     }
 
     @Override
-    public void forEachBox(VoxelShapes.BoxConsumer consumer) {
+    public void forAllBoxes(Shapes.DoubleLineConsumer consumer) {
         emit(geometry.boxes, consumer);
     }
 
@@ -32,12 +32,12 @@ final class SculptureVoxelShape extends ArrayVoxelShape {
     }
 
     @Override
-    public void forEachEdge(VoxelShapes.BoxConsumer consumer) {
+    public void forAllEdges(Shapes.DoubleLineConsumer consumer) {
         emit(geometry.edges, consumer);
     }
 
     @Override
-    public VoxelShape offset(double x, double y, double z) {
+    public VoxelShape move(double x, double y, double z) {
         if (x == 0 && y == 0 && z == 0) return this;
         return new SculptureVoxelShape(geometry, translate(xs, x), translate(ys, y), translate(zs, z));
     }
@@ -49,7 +49,7 @@ final class SculptureVoxelShape extends ArrayVoxelShape {
         return moved;
     }
 
-    private void emit(int[] indices, VoxelShapes.BoxConsumer consumer) {
+    private void emit(int[] indices, Shapes.DoubleLineConsumer consumer) {
         for (int i = 0; i < indices.length; i += 6) {
             consumer.consume(xs[indices[i]], ys[indices[i + 1]], zs[indices[i + 2]],
                     xs[indices[i + 3]], ys[indices[i + 4]], zs[indices[i + 5]]);
@@ -57,14 +57,14 @@ final class SculptureVoxelShape extends ArrayVoxelShape {
     }
 
     static final class Geometry {
-        private final BitSetVoxelSet cells;
+        private final BitSetDiscreteVoxelShape cells;
         private final int[][] cuts = new int[3][];
         private final int[] boxes, edges;
 
-        Geometry(BitSetVoxelSet source, int[] size) {
+        Geometry(BitSetDiscreteVoxelShape source, int[] size) {
             // Keep every boundary of the fitted boxes. The other sampled planes do not subdivide the shape.
             IntArrayList sourceBoxes = new IntArrayList();
-            source.forEachBox((x0, y0, z0, x1, y1, z1) -> append(sourceBoxes, x0, y0, z0, x1, y1, z1), true);
+            source.forAllBoxes((x0, y0, z0, x1, y1, z1) -> append(sourceBoxes, x0, y0, z0, x1, y1, z1), true);
             int[][] mapped = new int[3][];
             for (int axis = 0; axis < 3; axis++) {
                 BitSet boundaries = new BitSet(size[axis] + 1);
@@ -73,20 +73,20 @@ final class SculptureVoxelShape extends ArrayVoxelShape {
                 mapped[axis] = new int[size[axis] + 1];
                 for (int i = 0; i < cuts[axis].length; i++) mapped[axis][cuts[axis][i]] = i;
             }
-            cells = new BitSetVoxelSet(cuts[0].length - 1, cuts[1].length - 1, cuts[2].length - 1);
+            cells = new BitSetDiscreteVoxelShape(cuts[0].length - 1, cuts[1].length - 1, cuts[2].length - 1);
             for (int i = 0; i < sourceBoxes.size(); i += 6) {
                 int x0 = mapped[0][sourceBoxes.getInt(i)], x1 = mapped[0][sourceBoxes.getInt(i + 3)];
                 int y0 = mapped[1][sourceBoxes.getInt(i + 1)], y1 = mapped[1][sourceBoxes.getInt(i + 4)];
                 int z0 = mapped[2][sourceBoxes.getInt(i + 2)], z1 = mapped[2][sourceBoxes.getInt(i + 5)];
                 for (int x = x0; x < x1; x++) for (int y = y0; y < y1; y++) for (int z = z0; z < z1; z++) {
-                    cells.set(x, y, z);
+                    cells.fill(x, y, z);
                 }
             }
             IntArrayList boxIndices = new IntArrayList(sourceBoxes.size());
-            cells.forEachBox((x0, y0, z0, x1, y1, z1) -> append(boxIndices, x0, y0, z0, x1, y1, z1), true);
+            cells.forAllBoxes((x0, y0, z0, x1, y1, z1) -> append(boxIndices, x0, y0, z0, x1, y1, z1), true);
             boxes = boxIndices.toIntArray();
             IntArrayList edgeIndices = new IntArrayList();
-            cells.forEachEdge((x0, y0, z0, x1, y1, z1) -> append(edgeIndices, x0, y0, z0, x1, y1, z1), true);
+            cells.forAllEdges((x0, y0, z0, x1, y1, z1) -> append(edgeIndices, x0, y0, z0, x1, y1, z1), true);
             edges = edgeIndices.toIntArray();
         }
 

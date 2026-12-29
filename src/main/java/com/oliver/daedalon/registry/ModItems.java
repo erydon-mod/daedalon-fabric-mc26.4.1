@@ -4,34 +4,34 @@ import com.oliver.daedalon.block.LouterionBasinBlock;
 import com.oliver.daedalon.item.DecorBlockItem;
 import com.oliver.daedalon.item.LouterionBasinItem;
 import com.oliver.daedalon.item.OlympianGodItem;
-import net.minecraft.block.Block;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 public final class ModItems {
-    private static final List<Item> BLOCK_ITEMS = new ArrayList<>();
+    private static final List<Item> BY_BLOCK = new ArrayList<>();
     private static final List<Item> CATALOGUE_ITEMS = new ArrayList<>();
     private static final List<Item> OLYMPIAN_GOD_ITEMS = new ArrayList<>();
     private static boolean selectorsRegistered;
 
     public static final Item EMBLEM = Registry.register(
-            Registries.ITEM,
-            Identifier.of(ModBlocks.MOD_ID, "emblem"),
-            new Item(new Item.Settings()) {
+            BuiltInRegistries.ITEM,
+            Identifier.fromNamespaceAndPath(ModBlocks.MOD_ID, "emblem"),
+            new Item(new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.fromNamespaceAndPath(ModBlocks.MOD_ID, "emblem")))) {
                 @Override
-                public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-                    tooltip.add(Text.translatable("tooltip.daedalon.emblem").formatted(Formatting.GRAY));
+                public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag type) {
+                    tooltip.accept(Component.translatable("tooltip.daedalon.emblem").withStyle(ChatFormatting.GRAY));
                 }
             }
     );
@@ -40,21 +40,21 @@ public final class ModItems {
     }
 
     static Item registerBlockItem(Identifier id, Block block) {
-        Item.Settings settings = new Item.Settings();
+        Item.Properties properties = new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, id)).useBlockDescriptionPrefix();
         return registerBlockItem(id, block instanceof LouterionBasinBlock basin
-                ? new LouterionBasinItem(basin, settings) : new DecorBlockItem(block, settings));
+                ? new LouterionBasinItem(basin, properties) : new DecorBlockItem(block, properties));
     }
 
     /** Shared registration for block items with their own interaction or tooltip. */
     public static BlockItem registerBlockItem(Identifier id, BlockItem item) {
-        Registry.register(Registries.ITEM, id, item);
-        BLOCK_ITEMS.add(item);
+        Registry.register(BuiltInRegistries.ITEM, id, item);
+        BY_BLOCK.add(item);
         CATALOGUE_ITEMS.add(item);
         return item;
     }
 
     public static List<Item> blockItems() {
-        return Collections.unmodifiableList(BLOCK_ITEMS);
+        return Collections.unmodifiableList(BY_BLOCK);
     }
 
     /** Block items plus placement selectors, in their registration order. */
@@ -63,7 +63,7 @@ public final class ModItems {
     }
 
     public static List<ItemStack> catalogueStacks(Item item) {
-        ItemStack normal = item.getDefaultStack();
+        ItemStack normal = item.getDefaultInstance();
         return item instanceof LouterionBasinItem basin ? List.of(normal, basin.largeStack()) : List.of(normal);
     }
 
@@ -84,8 +84,8 @@ public final class ModItems {
     }
 
     private static void registerOlympianGod(String materialPrefix) {
-        Identifier id = Identifier.of(ModBlocks.MOD_ID, materialPrefix + "_" + OlympianGodItem.ID_SUFFIX);
-        Item item = Registry.register(Registries.ITEM, id, new OlympianGodItem(new Item.Settings(), materialPrefix));
+        Identifier id = Identifier.fromNamespaceAndPath(ModBlocks.MOD_ID, materialPrefix + "_" + OlympianGodItem.ID_SUFFIX);
+        Item item = Registry.register(BuiltInRegistries.ITEM, id, new OlympianGodItem(new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, id)), materialPrefix));
         OLYMPIAN_GOD_ITEMS.add(item);
         CATALOGUE_ITEMS.add(item);
     }

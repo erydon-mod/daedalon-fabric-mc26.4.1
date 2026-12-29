@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -140,10 +140,10 @@ final class LanternWorldUv {
             boolean inside = keepGreater ? distance >= 0.0 : distance <= 0.0;
             if (inside != previousInside) {
                 double amount = previousDistance / (previousDistance - distance);
-                Vertex intersection = previous.lerp(current, amount);
-                result.add(new Vertex(intersection.x, intersection.y, intersection.z,
-                        intersection.nx, intersection.ny, intersection.nz,
-                        horizontal ? plane : intersection.s, horizontal ? intersection.t : plane));
+                Vertex intersect = previous.lerp(current, amount);
+                result.add(new Vertex(intersect.x, intersect.y, intersect.z,
+                        intersect.nx, intersect.ny, intersect.nz,
+                        horizontal ? plane : intersect.s, horizontal ? intersect.t : plane));
             }
             if (inside) {
                 result.add(current);

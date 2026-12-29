@@ -1,30 +1,30 @@
 package com.oliver.daedalon.mixin;
 
 import com.oliver.daedalon.block.TallDecorPlacement;
-import net.minecraft.server.network.ServerPlayerInteractionManager;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.server.level.ServerPlayerGameMode;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.BlockPos;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 /** Validates mining reach against a Daedalon model's real extended outline. */
-@Mixin(ServerPlayerInteractionManager.class)
+@Mixin(ServerPlayerGameMode.class)
 abstract class ServerPlayerInteractionManagerMixin {
     @Shadow
-    protected ServerWorld world;
+    protected ServerLevel level;
 
-    @WrapOperation(method = "processBlockBreakingAction", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/network/ServerPlayerEntity;canInteractWithBlockAt(Lnet/minecraft/util/math/BlockPos;D)Z"))
-    private boolean daedalon$reachToExtendedOutline(ServerPlayerEntity player, BlockPos pos, double margin,
+    @WrapOperation(method = "handleBlockBreakAction", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;isWithinBlockInteractionRange(Lnet/minecraft/core/BlockPos;D)Z"))
+    private boolean daedalon$reachToExtendedOutline(ServerPlayer player, BlockPos pos, double margin,
                                                     Operation<Boolean> original) {
         if (original.call(player, pos, margin)) return true;
-        double reach = player.getBlockInteractionRange() + margin;
-        return TallDecorPlacement.serverBreakingDistanceSquared(world, player.getEyePos(),
-                Vec3d.ofCenter(pos), reach) < reach * reach;
+        double reach = player.blockInteractionRange() + margin;
+        return TallDecorPlacement.serverBreakingDistanceSquared(level, player.getEyePosition(),
+                Vec3.atCenterOf(pos), reach) < reach * reach;
     }
 }

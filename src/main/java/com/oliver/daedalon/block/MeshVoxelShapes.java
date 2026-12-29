@@ -1,12 +1,12 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.shape.ArrayVoxelShape;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.BitSetVoxelSet;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.phys.shapes.ArrayVoxelShape;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,7 +36,7 @@ public final class MeshVoxelShapes {
     }
 
     private record Pose(int turns, boolean ceiling, double sx, double sy, double sz, double x, double y, double z) {}
-    private record Oriented(BitSetVoxelSet cells, double[] min, double[] max, int[] sizes,
+    private record Oriented(BitSetDiscreteVoxelShape cells, double[] min, double[] max, int[] sizes,
                             SculptureVoxelShape.Geometry sculpture) {}
     private static final class Grid {
         final int[] sizes = new int[3];
@@ -66,19 +66,19 @@ public final class MeshVoxelShapes {
 
         Oriented orient(int index) {
             // Signed axis codes refer to source X=1, Y=2, Z=3. Coordinate lists and occupancy use the same permutation.
-            int right = 1, up = index >= 4 ? -3 : 2, forward = index >= 4 ? 2 : 3;
+            int right = 1, above = index >= 4 ? -3 : 2, forward = index >= 4 ? 2 : 3;
             for(int step=0;step<(index & 3);step++) {int next=-forward; forward=right; right=next;}
-            int[] axes = {right,up,forward}, counts = new int[3];
+            int[] axes = {right,above,forward}, counts = new int[3];
             double[] low = new double[3], high = new double[3];
             for(int i=0;i<3;i++) {
                 int a=Math.abs(axes[i])-1;
                 counts[i]=sizes[a]; low[i]=axes[i]>0 ? min[a] : -max[a]; high[i]=axes[i]>0 ? max[a] : -min[a];
             }
-            BitSetVoxelSet cells=new BitSetVoxelSet(counts[0],counts[1],counts[2]);
+            BitSetDiscreteVoxelShape cells=new BitSetDiscreteVoxelShape(counts[0],counts[1],counts[2]);
             int[] source=new int[3];
             for(int bit=occupied.nextSetBit(0);bit>=0;bit=occupied.nextSetBit(bit+1)) {
                 source[2]=bit%sizes[2]; source[1]=bit/sizes[2]%sizes[1]; source[0]=bit/(sizes[1]*sizes[2]);
-                cells.set(at(source,right), at(source,up), at(source,forward));
+                cells.fill(at(source,right), at(source,above), at(source,forward));
             }
             SculptureVoxelShape.Geometry compact = sculpture ? new SculptureVoxelShape.Geometry(cells, counts) : null;
             return new Oriented(sculpture ? null : cells, low, high, counts, compact);
@@ -101,17 +101,17 @@ public final class MeshVoxelShapes {
     private static final class PositionedShape extends ArrayVoxelShape {
         private final double[] low, high, step;
         private final int[] counts;
-        PositionedShape(BitSetVoxelSet cells, double[] x, double[] y, double[] z) {
-            super(cells,x,y,z);
+        PositionedShape(BitSetDiscreteVoxelShape cells, double[] x, double[] y, double[] z) {
+            super(cells, x, y, z);
             counts = new int[]{x.length-1, y.length-1, z.length-1};
             low = new double[]{x[0], y[0], z[0]};
             high = new double[]{x[counts[0]], y[counts[1]], z[counts[2]]};
             step = new double[]{(high[0]-low[0])/counts[0], (high[1]-low[1])/counts[1], (high[2]-low[2])/counts[2]};
         }
 
-        @Override public BlockHitResult raycast(Vec3d start, Vec3d end, BlockPos pos) {
-            Vec3d delta = end.subtract(start);
-            if (delta.lengthSquared() < 1e-7) return null;
+        @Override public BlockHitResult clip(Vec3 start, Vec3 end, BlockPos pos) {
+            Vec3 delta = end.subtract(start);
+            if (delta.lengthSqr() < 1e-7) return null;
             double[] origin = {start.x-pos.getX(), start.y-pos.getY(), start.z-pos.getZ()};
             double[] direction = {delta.x,delta.y,delta.z};
             int[] cell = new int[3], sign = new int[3];
@@ -125,7 +125,7 @@ public final class MeshVoxelShapes {
                     // Vanilla's box tests accept a tiny overlap on faces parallel to the ray.
                     // Keep that tie-breaking when a ray follows the plane between occupied/empty cells.
                     double plane = Math.rint((origin[i]-low[i])/step[i]);
-                    if (Math.abs(origin[i]-low[i]-plane*step[i]) <= 1e-7) return super.raycast(start,end,pos);
+                    if (Math.abs(origin[i]-low[i]-plane*step[i]) <= 1e-7) return super.clip(start,end,pos);
                     continue;
                 }
                 sign[i] = direction[i] > 0 ? 1 : -1;
@@ -136,8 +136,8 @@ public final class MeshVoxelShapes {
                 if (entry>=exit) return null;
             }
             // Match vanilla's small forward probe for rays starting inside a block.
-            if (inside(cell) && voxels.contains(cell[0],cell[1],cell[2])) {
-                return new BlockHitResult(start.add(delta.multiply(.001)), Direction.getFacing(delta.x,delta.y,delta.z).getOpposite(),pos,true);
+            if (inside(cell) && shape.isFull(cell[0],cell[1],cell[2])) {
+                return new BlockHitResult(start.add(delta.scale(.001)), Direction.getApproximateNearest(delta.x,delta.y,delta.z).getOpposite(),pos,true);
             }
             for (int i=0;i<3;i++) {
                 double local=(origin[i]+direction[i]*entry-low[i])/step[i];
@@ -150,13 +150,13 @@ public final class MeshVoxelShapes {
             }
             double t=entry;
             while (t<exit && inside(cell)) {
-                if (voxels.contains(cell[0],cell[1],cell[2]) && normal>=0) {
+                if (shape.isFull(cell[0],cell[1],cell[2]) && normal>=0) {
                     Direction face = switch(normal) {
                         case 0 -> sign[0]>0 ? Direction.WEST : Direction.EAST;
                         case 1 -> sign[1]>0 ? Direction.DOWN : Direction.UP;
                         default -> sign[2]>0 ? Direction.NORTH : Direction.SOUTH;
                     };
-                    return new BlockHitResult(start.add(delta.multiply(t)),face,pos,false);
+                    return new BlockHitResult(start.add(delta.scale(t)),face,pos,false);
                 }
                 t=Math.min(next[0],Math.min(next[1],next[2]));
                 normal=-1;

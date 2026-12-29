@@ -42,21 +42,21 @@ class DaedalonConfigLayoutTest {
         int controlHeight = DaedalonConfigLayout.BUTTON_HEIGHT;
         for (int viewport : new int[] {20, 21, 52, 106, 108}) {
             int maxScroll = DaedalonConfigLayout.maxScroll(contentHeight, viewport);
-            for (boolean down : new boolean[] {true, false}) {
+            for (boolean below : new boolean[] {true, false}) {
                 boolean[] reached = new boolean[contentHeight - controlHeight + 1];
-                int scroll = down ? 0 : maxScroll;
+                int scroll = below ? 0 : maxScroll;
                 while (true) {
                     for (int top = 0; top < reached.length; top++) {
                         if (DaedalonConfigLayout.controlVisible(top, controlHeight, scroll, viewport)) reached[top] = true;
                     }
-                    if (scroll == (down ? maxScroll : 0)) break;
-                    int direction = down ? 1 : -1;
+                    if (scroll == (below ? maxScroll : 0)) break;
+                    int direction = below ? 1 : -1;
                     scroll = DaedalonConfigLayout.clampScroll(scroll + direction * DaedalonConfigLayout.pageStep(viewport),
                             contentHeight, viewport);
                 }
                 for (int top = 0; top < reached.length; top++) {
                     assertTrue(reached[top], "Keyboard paging skipped control at " + top
-                            + "; viewport=" + viewport + "; down=" + down);
+                            + "; viewport=" + viewport + "; down=" + below);
                 }
             }
         }

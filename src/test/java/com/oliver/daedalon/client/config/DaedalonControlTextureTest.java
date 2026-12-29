@@ -1,13 +1,13 @@
 package com.oliver.daedalon.client.config;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DaedalonControlTextureTest {
     @Test
     void movingARealButtonDoesNotResampleItsTexture() {
-        var button = new DaedalonConfigUi.Button(40, 160, 248, Text.literal("Setting"), ignored -> { },
+        var button = new DaedalonConfigUi.Button(40, 160, 248, Component.literal("Setting"), ignored -> { },
                 DaedalonConfigUi.Button.Style.NEUTRAL);
         var sample = button.controlSample();
         for (int scroll : new int[] {0, 1, 26, 80, 200, 400}) {
@@ -20,13 +20,13 @@ class DaedalonControlTextureTest {
 
     @Test
     void neighboringButtonsKeepDifferentStableSamples() {
-        var first = new DaedalonConfigUi.Button(40, 160, 248, Text.literal("First"), ignored -> { },
+        var first = new DaedalonConfigUi.Button(40, 160, 248, Component.literal("First"), ignored -> { },
                 DaedalonConfigUi.Button.Style.NEUTRAL);
-        var second = new DaedalonConfigUi.Button(40, 186, 248, Text.literal("Second"), ignored -> { },
+        var second = new DaedalonConfigUi.Button(40, 186, 248, Component.literal("Second"), ignored -> { },
                 DaedalonConfigUi.Button.Style.NEUTRAL);
         assertNotEquals(first.controlSample(), second.controlSample());
         var expected = first.controlSample();
-        var rebuilt = new DaedalonConfigUi.Button(40, 160, 248, Text.literal("Rebuilt"), ignored -> { },
+        var rebuilt = new DaedalonConfigUi.Button(40, 160, 248, Component.literal("Rebuilt"), ignored -> { },
                 DaedalonConfigUi.Button.Style.NEUTRAL);
         assertEquals(expected, rebuilt.controlSample(), "Rebuilding the same layout must not randomize its texture");
     }

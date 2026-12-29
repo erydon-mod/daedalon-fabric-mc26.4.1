@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -70,7 +70,7 @@ final class ObjMeshParser {
         String currentObject = "";
         String currentGroup = "";
 
-        try (BufferedReader reader = resource.getReader()) {
+        try (BufferedReader reader = resource.openAsReader()) {
             String rawLine;
             int lineNumber = 0;
             while ((rawLine = reader.readLine()) != null) {
@@ -130,7 +130,7 @@ final class ObjMeshParser {
         Map<String, Identifier> materialTextures = new LinkedHashMap<>();
         String currentMaterial = null;
 
-        try (BufferedReader reader = resource.getReader()) {
+        try (BufferedReader reader = resource.openAsReader()) {
             String rawLine;
             int lineNumber = 0;
             while ((rawLine = reader.readLine()) != null) {
@@ -335,7 +335,7 @@ final class ObjMeshParser {
         if (path.endsWith(".png")) {
             path = path.substring(0, path.length() - ".png".length());
         }
-        return Identifier.of(resolved.getNamespace(), path);
+        return Identifier.fromNamespaceAndPath(resolved.getNamespace(), path);
     }
 
     private static Identifier resolveRelativeResource(Identifier base,
@@ -353,7 +353,7 @@ final class ObjMeshParser {
         Deque<String> parts = new ArrayDeque<>();
         appendPath(parts, parent, errorResource, lineNumber);
         appendPath(parts, reference, errorResource, lineNumber);
-        return Identifier.of(base.getNamespace(), String.join("/", parts));
+        return Identifier.fromNamespaceAndPath(base.getNamespace(), String.join("/", parts));
     }
 
     private static void appendPath(Deque<String> parts,

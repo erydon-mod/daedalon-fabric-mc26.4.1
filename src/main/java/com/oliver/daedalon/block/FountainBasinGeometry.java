@@ -1,11 +1,11 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.Arrays;
 
@@ -86,9 +86,9 @@ final class FountainBasinGeometry {
         VoxelShape[][] result = new VoxelShape[originals.length][FountainBasinBlock.Size.values().length];
         for (FountainBasinBlock.Style style : FountainBasinBlock.Style.values())
             for (FountainBasinBlock.Size size : FountainBasinBlock.Size.values())
-                result[style.ordinal()][size.ordinal()] = VoxelShapes.combine(
-                        originals[style.ordinal()][size.ordinal()].offset(0, 1, 0),
-                        FountainRaisedBaseGeometry.collision(style, size), BooleanBiFunction.OR);
+                result[style.ordinal()][size.ordinal()] = Shapes.joinUnoptimized(
+                        originals[style.ordinal()][size.ordinal()].move(0, 1, 0),
+                        FountainRaisedBaseGeometry.collision(style, size), BooleanOp.OR);
         return result;
     }
 
@@ -103,11 +103,11 @@ final class FountainBasinGeometry {
         for (FountainBasinBlock.Style style : FountainBasinBlock.Style.values())
             for (FountainBasinBlock.Size size : FountainBasinBlock.Size.values()) {
                 VoxelShape[] parts = result[style.ordinal()][size.ordinal()];
-                Arrays.fill(parts, VoxelShapes.empty());
+                Arrays.fill(parts, Shapes.empty());
                 VoxelShape base = FountainRaisedBaseGeometry.collision(style, size);
                 for (int x = -PART_RADIUS; x <= PART_RADIUS; x++)
                     for (int z = -PART_RADIUS; z <= PART_RADIUS; z++)
-                        parts[partIndex(x, 0, z)] = clipToPart(base, x, 0, z).simplify();
+                        parts[partIndex(x, 0, z)] = clipToPart(base, x, 0, z).optimize();
             }
         return result;
     }
@@ -136,7 +136,7 @@ final class FountainBasinGeometry {
                         int index = partIndex(x, 0, z);
                         VoxelShape stone = RAISED_COLLISION_PART_SHAPES[style.ordinal()][size.ordinal()][index];
                         result[style.ordinal()][size.ordinal()][index] = !stone.isEmpty()
-                                && VoxelShapes.matchesAnywhere(VoxelShapes.fullCube(), stone, BooleanBiFunction.ONLY_FIRST);
+                                && Shapes.joinIsNotEmpty(Shapes.block(), stone, BooleanOp.ONLY_FIRST);
                     }
         return result;
     }
@@ -162,52 +162,52 @@ final class FountainBasinGeometry {
     }
 
     static VoxelShape collisionPartShape(FountainBasinBlock.Size size,
-                                         int offsetX,
+                                         int getX,
                                          int offsetY,
-                                         int offsetZ) {
+                                         int getZ) {
         return collisionPartShape(
                 FountainBasinBlock.Style.GOTHIC,
                 size,
-                offsetX,
+                getX,
                 offsetY,
-                offsetZ
+                getZ
         );
     }
 
     static VoxelShape collisionPartShape(FountainBasinBlock.Style style,
                                          FountainBasinBlock.Size size,
-                                         int offsetX,
+                                         int getX,
                                          int offsetY,
-                                         int offsetZ) {
+                                         int getZ) {
         return COLLISION_PART_SHAPES[style.ordinal()][size.ordinal()]
-                [partIndex(offsetX, offsetY, offsetZ)];
+                [partIndex(getX, offsetY, getZ)];
     }
 
     static VoxelShape outlinePartShape(FountainBasinBlock.Size size,
                                        boolean waterlogged,
-                                       int offsetX,
+                                       int getX,
                                        int offsetY,
-                                       int offsetZ) {
+                                       int getZ) {
         return outlinePartShape(
                 FountainBasinBlock.Style.GOTHIC,
                 size,
                 waterlogged,
-                offsetX,
+                getX,
                 offsetY,
-                offsetZ
+                getZ
         );
     }
 
     static VoxelShape outlinePartShape(FountainBasinBlock.Style style,
                                        FountainBasinBlock.Size size,
                                        boolean waterlogged,
-                                       int offsetX,
+                                       int getX,
                                        int offsetY,
-                                       int offsetZ) {
+                                       int getZ) {
         VoxelShape[][][] shapes = waterlogged
                 ? WET_OUTLINE_PART_SHAPES
                 : DRY_OUTLINE_PART_SHAPES;
-        return shapes[style.ordinal()][size.ordinal()][partIndex(offsetX, offsetY, offsetZ)];
+        return shapes[style.ordinal()][size.ordinal()][partIndex(getX, offsetY, getZ)];
     }
 
     static VoxelShape[] copyCollisionPartShapes(FountainBasinBlock.Size size) {
@@ -234,17 +234,17 @@ final class FountainBasinGeometry {
     }
 
     static VoxelShape clipToPart(VoxelShape fullShape,
-                                 int offsetX,
+                                 int getX,
                                  int offsetY,
-                                 int offsetZ) {
-        partIndex(offsetX, offsetY, offsetZ);
+                                 int getZ) {
+        partIndex(getX, offsetY, getZ);
         // Keep the clipped voxel set. Simplifying it expands curved rims back
         // into boxes and repeatedly unions them, making each water toggle costly.
-        return VoxelShapes.combine(
-                fullShape.offset(-offsetX, -offsetY, -offsetZ),
-                VoxelShapes.fullCube(),
-                BooleanBiFunction.AND
-        );
+        return FountainPartShape.cache(Shapes.joinUnoptimized(
+                fullShape.move(-getX, -offsetY, -getZ),
+                Shapes.block(),
+                BooleanOp.AND
+        ));
     }
 
     /**
@@ -254,44 +254,44 @@ final class FountainBasinGeometry {
      */
     static VoxelShape[] splitIntoParts(VoxelShape fullShape) {
         VoxelShape[] result = new VoxelShape[PART_SHAPE_COUNT];
-        Arrays.fill(result, VoxelShapes.empty());
+        Arrays.fill(result, Shapes.empty());
         if (fullShape.isEmpty()) {
             return result;
         }
 
         int minimumX = Math.max(
                 -PART_RADIUS,
-                MathHelper.floor(fullShape.getMin(net.minecraft.util.math.Direction.Axis.X))
+                Mth.floor(fullShape.min(net.minecraft.core.Direction.Axis.X))
         );
         int maximumX = Math.min(
                 PART_RADIUS,
-                MathHelper.ceil(fullShape.getMax(net.minecraft.util.math.Direction.Axis.X)) - 1
+                Mth.ceil(fullShape.max(net.minecraft.core.Direction.Axis.X)) - 1
         );
         int minimumY = Math.max(
                 0,
-                MathHelper.floor(fullShape.getMin(net.minecraft.util.math.Direction.Axis.Y))
+                Mth.floor(fullShape.min(net.minecraft.core.Direction.Axis.Y))
         );
         int maximumY = Math.min(
                 MAX_PART_Y,
-                MathHelper.ceil(fullShape.getMax(net.minecraft.util.math.Direction.Axis.Y)) - 1
+                Mth.ceil(fullShape.max(net.minecraft.core.Direction.Axis.Y)) - 1
         );
         int minimumZ = Math.max(
                 -PART_RADIUS,
-                MathHelper.floor(fullShape.getMin(net.minecraft.util.math.Direction.Axis.Z))
+                Mth.floor(fullShape.min(net.minecraft.core.Direction.Axis.Z))
         );
         int maximumZ = Math.min(
                 PART_RADIUS,
-                MathHelper.ceil(fullShape.getMax(net.minecraft.util.math.Direction.Axis.Z)) - 1
+                Mth.ceil(fullShape.max(net.minecraft.core.Direction.Axis.Z)) - 1
         );
 
         for (int offsetY = minimumY; offsetY <= maximumY; offsetY++) {
-            for (int offsetX = minimumX; offsetX <= maximumX; offsetX++) {
-                for (int offsetZ = minimumZ; offsetZ <= maximumZ; offsetZ++) {
-                    result[partIndex(offsetX, offsetY, offsetZ)] = clipToPart(
+            for (int getX = minimumX; getX <= maximumX; getX++) {
+                for (int getZ = minimumZ; getZ <= maximumZ; getZ++) {
+                    result[partIndex(getX, offsetY, getZ)] = clipToPart(
                             fullShape,
-                            offsetX,
+                            getX,
                             offsetY,
-                            offsetZ
+                            getZ
                     );
                 }
             }
@@ -301,7 +301,7 @@ final class FountainBasinGeometry {
 
     static double containedWaterHeight(BlockPos anchorPos,
                                        FountainBasinBlock.Size size,
-                                       Box box) {
+                                       AABB box) {
         return containedWaterHeight(
                 anchorPos,
                 FountainBasinBlock.Style.GOTHIC,
@@ -313,7 +313,7 @@ final class FountainBasinGeometry {
     static double containedWaterHeight(BlockPos anchorPos,
                                        FountainBasinBlock.Style style,
                                        FountainBasinBlock.Size size,
-                                       Box box) {
+                                       AABB box) {
         double bottom = anchorPos.getY() + style.basinFloorY(size);
         double surface = anchorPos.getY() + style.waterSurfaceY(size);
         if (box.maxY <= bottom + WATER_INTERSECTION_EPSILON
@@ -375,10 +375,10 @@ final class FountainBasinGeometry {
                         surface,
                         false
                 );
-                result[style.ordinal()][size.ordinal()] = VoxelShapes.combine(
+                result[style.ordinal()][size.ordinal()] = Shapes.joinUnoptimized(
                         DRY_OUTLINE_SHAPES[style.ordinal()][size.ordinal()],
                         waterSurface,
-                        BooleanBiFunction.OR
+                        BooleanOp.OR
                 );
             }
         }
@@ -387,11 +387,11 @@ final class FountainBasinGeometry {
 
     private static VoxelShape createWaterPrism(FountainBasinBlock.Style style,
                                                FountainBasinBlock.Size size,
-                                               double bottom, double top, boolean expand) {
+                                               double bottom, double top, boolean inflate) {
         FountainWaterShape outline = style.waterOutline();
         return outline == null
-                ? createOctagonalPrism(style.waterHalfWidth(size), style.waterBevel(size), bottom, top, expand)
-                : outline.prism(size.modelScale(), bottom, top, expand);
+                ? createOctagonalPrism(style.waterHalfWidth(size), style.waterBevel(size), bottom, top, inflate)
+                : outline.prism(size.modelScale(), bottom, top, inflate);
     }
 
     static VoxelShape createOctagonalPrism(double halfWidth,
@@ -400,7 +400,7 @@ final class FountainBasinGeometry {
                                            double maximumY,
                                            boolean expandSlopes) {
         double center = 0.5D;
-        VoxelShape shape = VoxelShapes.cuboid(
+        VoxelShape shape = Shapes.create(
                 center - straightHalfLength,
                 minimumY,
                 center - halfWidth,
@@ -414,7 +414,7 @@ final class FountainBasinGeometry {
             double outerX = straightHalfLength + (step + 1) * sliceWidth;
             double sampledX = expandSlopes ? innerX : outerX;
             double zLimit = halfWidth + straightHalfLength - sampledX;
-            VoxelShape positive = VoxelShapes.cuboid(
+            VoxelShape positive = Shapes.create(
                     center + innerX,
                     minimumY,
                     center - zLimit,
@@ -422,7 +422,7 @@ final class FountainBasinGeometry {
                     maximumY,
                     center + zLimit
             );
-            VoxelShape negative = VoxelShapes.cuboid(
+            VoxelShape negative = Shapes.create(
                     center - outerX,
                     minimumY,
                     center - zLimit,
@@ -430,8 +430,8 @@ final class FountainBasinGeometry {
                     maximumY,
                     center + zLimit
             );
-            shape = VoxelShapes.combine(shape, positive, BooleanBiFunction.OR);
-            shape = VoxelShapes.combine(shape, negative, BooleanBiFunction.OR);
+            shape = Shapes.joinUnoptimized(shape, positive, BooleanOp.OR);
+            shape = Shapes.joinUnoptimized(shape, negative, BooleanOp.OR);
         }
         return shape;
     }
@@ -449,15 +449,15 @@ final class FountainBasinGeometry {
         return result;
     }
 
-    static int partIndex(int offsetX, int offsetY, int offsetZ) {
-        if (offsetX < -PART_RADIUS || offsetX > PART_RADIUS
+    static int partIndex(int getX, int offsetY, int getZ) {
+        if (getX < -PART_RADIUS || getX > PART_RADIUS
                 || offsetY < 0 || offsetY > MAX_PART_Y
-                || offsetZ < -PART_RADIUS || offsetZ > PART_RADIUS) {
+                || getZ < -PART_RADIUS || getZ > PART_RADIUS) {
             throw new IllegalArgumentException("Fountain basin part offset is out of range");
         }
-        return (offsetY * PART_DIAMETER + offsetX + PART_RADIUS)
+        return (offsetY * PART_DIAMETER + getX + PART_RADIUS)
                 * PART_DIAMETER
-                + offsetZ
+                + getZ
                 + PART_RADIUS;
     }
 }

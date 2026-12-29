@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -65,7 +65,7 @@ final class CatalogueUvReviewTest {
     }
 
     private static Map<String, Stats> measure(ResourceManager resources, String name) throws Exception {
-        var id = Identifier.of("daedalon", "models/mesh/" + name + ".json");
+        var id = Identifier.fromNamespaceAndPath("daedalon", "models/mesh/" + name + ".json");
         var definition = ObjMeshDefinition.load(resources, id);
         var mesh = ObjMeshParser.parse(resources, definition);
         var positions = MeshTestResources.transformed(definition, mesh);
@@ -97,8 +97,8 @@ final class CatalogueUvReviewTest {
                     // Identity pose at a common centre. Restore the metric span and signed world axes.
                     var pose = LanternMeshTransform.FULL_CHAIN;
                     var axis = chart.face();
-                    s = LanternWorldUv.s(axis, BlockPos.ORIGIN, .5, .5) + pose.surfaceS(axis, u[j], v[j]);
-                    t = LanternWorldUv.t(axis, BlockPos.ORIGIN, .5, .5) + pose.surfaceT(axis, u[j], v[j]);
+                    s = LanternWorldUv.s(axis, BlockPos.ZERO, .5, .5) + pose.surfaceS(axis, u[j], v[j]);
+                    t = LanternWorldUv.t(axis, BlockPos.ZERO, .5, .5) + pose.surfaceT(axis, u[j], v[j]);
                 } else if (face.material().equals("flame")) {
                     t *= 2; // 64 x 128 artwork
                 } else if (face.material().equals("bronze_handles")
@@ -121,7 +121,7 @@ final class CatalogueUvReviewTest {
         Vector3d minus(Point a) { return new Vector3d(p.x(), p.y(), p.z()).sub(a.p.x(), a.p.y(), a.p.z()); }
     }
 
-    private record Sample(double area, double stretch, double density) {}
+    private record Sample(double area, double expandTowards, double density) {}
     private record Edge(String object, ObjMeshData.Vec3 a, ObjMeshData.Vec3 b) {}
     private record Side(Point start, Point end, Vector3d normal) {}
     private static final class Join {
@@ -156,25 +156,25 @@ final class CatalogueUvReviewTest {
                 return;
             }
             // UV Jacobian in an orthonormal basis along AB and perpendicular to AB.
-            double length = ab.length(), offset = ab.dot(ac) / length;
+            double length = ab.length(), relative = ab.dot(ac) / length;
             double sx = (b.s - a.s) / length, tx = (b.t - a.t) / length;
-            double sy = (c.s - a.s - sx * offset) * length / twiceArea;
-            double ty = (c.t - a.t - tx * offset) * length / twiceArea;
+            double sy = (c.s - a.s - sx * relative) * length / twiceArea;
+            double ty = (c.t - a.t - tx * relative) * length / twiceArea;
             double trace = sx*sx + tx*tx + sy*sy + ty*ty;
             double det = Math.abs(sx*ty - sy*tx);
             double majorSquared = (trace + Math.sqrt(Math.max(0, trace*trace - 4*det*det))) * .5;
             // det is the product of the singular values. Keep collapsed mappings in area totals.
-            double stretch = det > 0 ? majorSquared / det : Double.POSITIVE_INFINITY;
+            double expandTowards = det > 0 ? majorSquared / det : Double.POSITIVE_INFINITY;
             if (det <= 1e-8 * Math.sqrt(majorSquared)) collapsed++;
-            if (Double.isFinite(stretch) && stretch > worst) {
-                worst = stretch;
+            if (Double.isFinite(expandTowards) && expandTowards > worst) {
+                worst = expandTowards;
                 worstFace = face;
             }
             double weight = twiceArea * .5;
-            samples.add(new Sample(weight, stretch, Math.sqrt(det)));
+            samples.add(new Sample(weight, expandTowards, Math.sqrt(det)));
             area += weight;
-            if (stretch > 4.0001) over4 += weight;
-            if (stretch > 10.0001) over10 += weight;
+            if (expandTowards > 4.0001) over4 += weight;
+            if (expandTowards > 10.0001) over10 += weight;
             normal.div(twiceArea);
             edge(a, b, normal, object);
             edge(b, c, normal, object);
@@ -244,7 +244,7 @@ final class CatalogueUvReviewTest {
             return String.format(Locale.ROOT, "%s,%s,%s,%d,%d,%d,%d,%d,%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d,%d,%.5f,%d",
                     model, material.isEmpty() ? "(unnamed)" : material, scope(),
                     samples.size() + zero + nonfinite, zero, nonfinite, outside, collapsed, area,
-                    quantile(Sample::density, .5), quantile(Sample::stretch, .95),
+                    quantile(Sample::density, .5), quantile(Sample::expandTowards, .95),
                     area > 0 ? 100 * over4 / area : 0, area > 0 ? 100 * over10 / area : 0,
                     worst, worstFace, smooth, jumps, metres, flat);
         }

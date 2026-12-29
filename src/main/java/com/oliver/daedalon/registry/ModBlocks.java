@@ -28,13 +28,13 @@ import com.oliver.daedalon.block.SizedDecorBlock;
 import com.oliver.daedalon.block.ObeliskPartBlock;
 import com.oliver.daedalon.block.UrnBlock;
 import com.oliver.daedalon.block.ZeusStatueBlock;
-import net.minecraft.block.AbstractBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.MapColor;
-import net.minecraft.block.piston.PistonBehavior;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,7 +42,9 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Function;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 
 public final class ModBlocks {
     public static final String MOD_ID = "daedalon";
@@ -301,32 +303,32 @@ public final class ModBlocks {
     }
 
     private static void registerInternalBlocks() {
-        lanternPart = Registry.register(Registries.BLOCK, id("lantern_part"),
-                new LanternPartBlock(AbstractBlock.Settings.create().strength(1.5F, 6.0F)
-                        .dropsNothing().nonOpaque().dynamicBounds().pistonBehavior(PistonBehavior.BLOCK)));
-        lanternChain = Registry.register(Registries.BLOCK, id("lantern_chain"),
-                new LanternChainBlock(AbstractBlock.Settings.create().mapColor(MapColor.IRON_GRAY)
-                        .strength(1.5F, 6.0F).dropsNothing().nonOpaque().pistonBehavior(PistonBehavior.BLOCK)));
-        obeliskosPart = Registry.register(Registries.BLOCK, id("obeliskos_part"),
-                new ObeliskPartBlock(AbstractBlock.Settings.create().strength(1.5F, 6.0F)
-                        .dropsNothing().nonOpaque().dynamicBounds().pistonBehavior(PistonBehavior.BLOCK)));
-        capitalPart = Registry.register(Registries.BLOCK, id("capital_part"),
-                new CapitalPartBlock(AbstractBlock.Settings.create().strength(1.5F, 6.0F)
-                        .dropsNothing().nonOpaque().dynamicBounds().pistonBehavior(PistonBehavior.BLOCK)));
-        monopterosPart = Registry.register(Registries.BLOCK, id("monopteros_part"),
-                new MonopterosPartBlock(AbstractBlock.Settings.create().strength(1.5F, 6.0F)
-                        .dropsNothing().nonOpaque().dynamicBounds().pistonBehavior(PistonBehavior.BLOCK)));
+        lanternPart = Registry.register(BuiltInRegistries.BLOCK, id("lantern_part"),
+                new LanternPartBlock(properties("lantern_part").strength(1.5F, 6.0F)
+                        .noLootTable().noOcclusion().dynamicShape().pushReaction(PushReaction.IMMOVEABLE)));
+        lanternChain = Registry.register(BuiltInRegistries.BLOCK, id("lantern_chain"),
+                new LanternChainBlock(properties("lantern_chain").mapColor(MapColor.METAL)
+                        .strength(1.5F, 6.0F).noLootTable().noOcclusion().pushReaction(PushReaction.IMMOVEABLE)));
+        obeliskosPart = Registry.register(BuiltInRegistries.BLOCK, id("obeliskos_part"),
+                new ObeliskPartBlock(properties("obeliskos_part").strength(1.5F, 6.0F)
+                        .noLootTable().noOcclusion().dynamicShape().pushReaction(PushReaction.IMMOVEABLE)));
+        capitalPart = Registry.register(BuiltInRegistries.BLOCK, id("capital_part"),
+                new CapitalPartBlock(properties("capital_part").strength(1.5F, 6.0F)
+                        .noLootTable().noOcclusion().dynamicShape().pushReaction(PushReaction.IMMOVEABLE)));
+        monopterosPart = Registry.register(BuiltInRegistries.BLOCK, id("monopteros_part"),
+                new MonopterosPartBlock(properties("monopteros_part").strength(1.5F, 6.0F)
+                        .noLootTable().noOcclusion().dynamicShape().pushReaction(PushReaction.IMMOVEABLE)));
         fountainBasinPart = Registry.register(
-                Registries.BLOCK,
+                BuiltInRegistries.BLOCK,
                 id("fountain_basin_part"),
                 new FountainBasinPartBlock(
-                        AbstractBlock.Settings.create()
-                                .mapColor(MapColor.IRON_GRAY)
+                        properties("fountain_basin_part")
+                                .mapColor(MapColor.METAL)
                                 .strength(-1.0F, 3_600_000.0F)
-                                .dropsNothing()
-                                .nonOpaque()
-                                .dynamicBounds()
-                                .pistonBehavior(PistonBehavior.BLOCK)
+                                .noLootTable()
+                                .noOcclusion()
+                                .dynamicShape()
+                                .pushReaction(PushReaction.IMMOVEABLE)
                 )
         );
     }
@@ -337,7 +339,7 @@ public final class ModBlocks {
             registerSpartanPromachosStatue(material, true);
         }
         SPARTAN_PROMACHOS_STATUES.addAll(registerMetalBlocks(
-                "spartan_promachos_statue", () -> new SpartanStatueBlock(decorSettings())));
+                "spartan_promachos_statue", key -> new SpartanStatueBlock(decorSettings(key))));
     }
 
     private static void registerSpartanPromachosStatue(
@@ -349,7 +351,7 @@ public final class ModBlocks {
                 + (aged ? "_aged" : "");
         SPARTAN_PROMACHOS_STATUES.add(registerBlock(
                 path,
-                new SpartanStatueBlock(decorSettings())
+                new SpartanStatueBlock(decorSettings(path))
         ));
     }
 
@@ -359,7 +361,7 @@ public final class ModBlocks {
             registerZeusStatue(material, true);
         }
         ZEUS_STATUES.addAll(registerMetalBlocks(
-                "zeus_statue", () -> new ZeusStatueBlock(decorSettings())));
+                "zeus_statue", key -> new ZeusStatueBlock(decorSettings(key))));
     }
 
     private static void registerZeusStatue(
@@ -371,7 +373,7 @@ public final class ModBlocks {
                 + "_zeus_statue";
         ZEUS_STATUES.add(registerBlock(
                 path,
-                new ZeusStatueBlock(decorSettings())
+                new ZeusStatueBlock(decorSettings(path))
         ));
     }
 
@@ -383,7 +385,7 @@ public final class ModBlocks {
         CLASSICAL_STATUES_BY_STYLE
                 .computeIfAbsent(style, ignored -> new ArrayList<>())
                 .addAll(registerMetalBlocks(style.subjectId() + "_statue",
-                        () -> new ClassicalStatueBlock(decorSettings(), style)));
+                        key -> new ClassicalStatueBlock(decorSettings(key), style)));
     }
 
     private static void registerClassicalStatue(
@@ -398,7 +400,7 @@ public final class ModBlocks {
                 + "_statue";
         Block block = registerBlock(
                 path,
-                new ClassicalStatueBlock(decorSettings(), style)
+                new ClassicalStatueBlock(decorSettings(path), style)
         );
         CLASSICAL_STATUES_BY_STYLE
                 .computeIfAbsent(style, ignored -> new ArrayList<>())
@@ -412,7 +414,7 @@ public final class ModBlocks {
         }
         URNS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>())
                 .addAll(registerMetalBlocks(style.shapeId() + "_urn",
-                        () -> new UrnBlock(decorSettings(), style)));
+                        key -> new UrnBlock(decorSettings(key), style)));
     }
 
     private static void registerBusts(BustBlock.Style style) {
@@ -422,7 +424,7 @@ public final class ModBlocks {
         }
         BUSTS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>())
                 .addAll(registerMetalBlocks(style.subjectId() + "_bust",
-                        () -> new BustBlock(decorSettings(), style)));
+                        key -> new BustBlock(decorSettings(key), style)));
     }
 
     private static void registerBust(
@@ -437,7 +439,7 @@ public final class ModBlocks {
                 + "_bust";
         Block block = registerBlock(
                 path,
-                new BustBlock(decorSettings(), style)
+                new BustBlock(decorSettings(path), style)
         );
         BUSTS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
     }
@@ -454,7 +456,7 @@ public final class ModBlocks {
                 + "_urn";
         Block block = registerBlock(
                 path,
-                new UrnBlock(decorSettings(), style)
+                new UrnBlock(decorSettings(path), style)
         );
         URNS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
     }
@@ -465,7 +467,7 @@ public final class ModBlocks {
             registerCorbel(material, true, style);
         }
         CORBELS_BY_STYLE.get(style).addAll(registerMetalBlocks(style.styleId() + "_corbel",
-                () -> new CorbelBlock(decorSettings(), style)));
+                key -> new CorbelBlock(decorSettings(key), style)));
     }
 
     private static void registerCorbel(
@@ -480,7 +482,7 @@ public final class ModBlocks {
                 + "_corbel";
         Block block = registerBlock(
                 path,
-                new CorbelBlock(decorSettings(), style)
+                new CorbelBlock(decorSettings(path), style)
         );
         CORBELS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
     }
@@ -494,8 +496,8 @@ public final class ModBlocks {
 
     private static void registerEntasisColumns() {
         for (DecorMaterial material : DecorMaterial.values()) {
-            registerBlock(material.id() + "_entasis_column", new EntasisColumnBlock(decorSettings()));
-            registerBlock(material.id() + "_aged_entasis_column", new EntasisColumnBlock(decorSettings()));
+            registerBlock(material.id() + "_entasis_column", new EntasisColumnBlock(decorSettings(material.id() + "_entasis_column")));
+            registerBlock(material.id() + "_aged_entasis_column", new EntasisColumnBlock(decorSettings(material.id() + "_aged_entasis_column")));
         }
     }
 
@@ -511,7 +513,7 @@ public final class ModBlocks {
                 + "_capital";
         Block block = registerBlock(
                 path,
-                CapitalBlock.create(decorSettings(), style)
+                CapitalBlock.create(decorSettings(path), style)
         );
         CAPITALS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
     }
@@ -522,11 +524,11 @@ public final class ModBlocks {
                 String path = material.id() + (aged ? "_aged" : "") + "_" + style.idSuffix();
                 Block decor;
                 if (style == FixedDecorBlock.Style.LOUTERION_BASIN || style == FixedDecorBlock.Style.PEGE_FOUNTAIN) {
-                    decor = new LouterionBasinBlock(decorSettings(), style);
+                    decor = new LouterionBasinBlock(decorSettings(path), style);
                 } else if (style.isFinial()) {
-                    decor = new FinialBlock(decorSettings(), style);
+                    decor = new FinialBlock(decorSettings(path), style);
                 } else {
-                    decor = new FixedDecorBlock(decorSettings(), style);
+                    decor = new FixedDecorBlock(decorSettings(path), style);
                 }
                 Block block = registerBlock(path, decor);
                 FIXED_DECOR_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
@@ -534,7 +536,7 @@ public final class ModBlocks {
         }
         if (style.isFinial()) {
             FIXED_DECOR_BY_STYLE.get(style).addAll(registerMetalBlocks(style.idSuffix(),
-                    () -> new FinialBlock(decorSettings(), style)));
+                    key -> new FinialBlock(decorSettings(key), style)));
         }
     }
 
@@ -544,7 +546,7 @@ public final class ModBlocks {
                 String path = material.id() + (aged ? "_aged" : "") + "_" + style.idSuffix();
                 Block block = registerBlock(
                         path,
-                        new FountainBasinBlock(decorSettings().dropsNothing(), style)
+                        new FountainBasinBlock(decorSettings(path).noLootTable(), style)
                 );
                 FOUNTAIN_BASINS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
             }
@@ -559,23 +561,23 @@ public final class ModBlocks {
                 String fountainMaterialKey = material.id() + (aged ? "_aged" : "");
                 Block block = registerBlock(
                         path,
-                        new PlinthBlock(decorSettings(), style, fountainMaterialKey)
+                        new PlinthBlock(decorSettings(path), style, fountainMaterialKey)
                 );
                 PLINTHS_BY_STYLE.computeIfAbsent(style, ignored -> new ArrayList<>()).add(block);
             }
         }
         PLINTHS_BY_STYLE.get(style).addAll(registerMetalBlocks(style.styleId() + "_plinth",
-                () -> new PlinthBlock(decorSettings(), style)));
+                key -> new PlinthBlock(decorSettings(key), style)));
     }
 
     private static void registerMonopterosDomes() {
         for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 String path = material.id() + (aged ? "_aged" : "") + "_monopteros_dome";
-                registerBlock(path, new MonopterosBlock(decorSettings()));
+                registerBlock(path, new MonopterosBlock(decorSettings(path)));
             }
         }
-        registerBlock("bronze_monopteros_dome", new MonopterosBlock(decorSettings()));
+        registerBlock("bronze_monopteros_dome", new MonopterosBlock(decorSettings("bronze_monopteros_dome")));
     }
 
     private static void registerLanterns() {
@@ -583,13 +585,13 @@ public final class ModBlocks {
             for (DecorMaterial material : DecorMaterial.values()) {
                 for (boolean aged : new boolean[]{false, true}) {
                     registerBlock(material.id() + (aged ? "_aged" : "") + "_" + style.id() + "_lantern",
-                            new LanternBlock(decorSettings().pistonBehavior(PistonBehavior.BLOCK)
-                                    .luminance(LanternBlock::lightLevel), style));
+                            new LanternBlock(decorSettings(material.id() + (aged ? "_aged" : "") + "_" + style.id() + "_lantern").pushReaction(PushReaction.IMMOVEABLE)
+                                    .lightLevel(LanternBlock::lightLevel), style));
                 }
             }
             registerMetalBlocks(style.id() + "_lantern",
-                    () -> new LanternBlock(decorSettings().pistonBehavior(PistonBehavior.BLOCK)
-                            .luminance(LanternBlock::lightLevel), style));
+                    key -> new LanternBlock(decorSettings(key).pushReaction(PushReaction.IMMOVEABLE)
+                            .lightLevel(LanternBlock::lightLevel), style));
         }
     }
 
@@ -597,21 +599,21 @@ public final class ModBlocks {
         for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 String path = material.id() + (aged ? "_aged" : "") + "_anthophoros_planter";
-                registerBlock(path, new AnthophorosBlock(decorSettings()));
+                registerBlock(path, new AnthophorosBlock(decorSettings(path)));
             }
         }
-        registerBlock("bronze_anthophoros_planter", new AnthophorosBlock(decorSettings()));
+        registerBlock("bronze_anthophoros_planter", new AnthophorosBlock(decorSettings("bronze_anthophoros_planter")));
     }
 
     private static void registerPanels() {
         for (PanelBlock.Style style : PanelBlock.Style.values()) {
             for (DecorMaterial material : DecorMaterial.values()) for (boolean aged : new boolean[]{false,true}) {
                 String prefix=material.id()+(aged?"_aged":"");
-                registerBlock(prefix+"_"+style.id(),new PanelBlock(decorSettings(),style));
+                registerBlock(prefix+"_"+style.id(),new PanelBlock(decorSettings(prefix+"_"+style.id()),style));
             }
             for (ArchitecturalFinish finish : ArchitecturalFinish.values()) {
                 if (!finish.supportsPanel()) continue;
-                registerBlock(finish.id() + "_" + style.id(), new PanelBlock(decorSettings(),style));
+                registerBlock(finish.id() + "_" + style.id(), new PanelBlock(decorSettings(finish.id() + "_" + style.id()),style));
             }
         }
     }
@@ -620,13 +622,13 @@ public final class ModBlocks {
         for (FriezeBlock.Style style : FriezeBlock.Style.values()) for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 registerBlock(material.id() + (aged ? "_aged" : "") + "_" + style.id() + "_frieze",
-                        new FriezeBlock(decorSettings(),style));
+                        new FriezeBlock(decorSettings(material.id() + (aged ? "_aged" : "") + "_" + style.id() + "_frieze"),style));
             }
         }
         for (FriezeBlock.Style style : FriezeBlock.Style.values()) {
             for (ArchitecturalFinish finish : ArchitecturalFinish.values()) {
                 registerBlock(finish.id() + "_" + style.id() + "_frieze",
-                        new FriezeBlock(decorSettings(), style));
+                        new FriezeBlock(decorSettings(finish.id() + "_" + style.id() + "_frieze"), style));
             }
         }
     }
@@ -635,7 +637,7 @@ public final class ModBlocks {
         for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 String path = material.id() + (aged ? "_aged" : "") + "_hedra";
-                registerBlock(path, new HedraBlock(decorSettings()));
+                registerBlock(path, new HedraBlock(decorSettings(path)));
             }
         }
     }
@@ -644,7 +646,7 @@ public final class ModBlocks {
         for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 String path = material.id() + (aged ? "_aged" : "") + "_exedra";
-                registerBlock(path, new ExedraBlock(decorSettings()));
+                registerBlock(path, new ExedraBlock(decorSettings(path)));
             }
         }
     }
@@ -653,7 +655,7 @@ public final class ModBlocks {
         for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 String path = material.id() + (aged ? "_aged" : "") + "_krene_fountain";
-                KRENE_FOUNTAINS.add(registerBlock(path, new FacingDecorBlock(decorSettings())));
+                KRENE_FOUNTAINS.add(registerBlock(path, new FacingDecorBlock(decorSettings(path))));
             }
         }
     }
@@ -662,33 +664,38 @@ public final class ModBlocks {
         for (DecorMaterial material : DecorMaterial.values()) {
             for (boolean aged : new boolean[]{false, true}) {
                 String path = material.id() + (aged ? "_aged" : "") + "_obeliskos_monument";
-                OBELISKOS_MONUMENTS.add(registerBlock(path, new SizedDecorBlock(decorSettings())));
+                OBELISKOS_MONUMENTS.add(registerBlock(path, new SizedDecorBlock(decorSettings(path))));
             }
         }
         OBELISKOS_MONUMENTS.add(registerBlock(
                 "bronze_obeliskos_monument",
-                new SizedDecorBlock(decorSettings())
+                new SizedDecorBlock(decorSettings("bronze_obeliskos_monument"))
         ));
     }
 
-    private static List<Block> registerMetalBlocks(String suffix, Supplier<Block> factory) {
+    private static List<Block> registerMetalBlocks(String suffix, Function<String, Block> factory) {
         List<Block> blocks = new ArrayList<>(DecorMetal.values().length);
         for (DecorMetal metal : DecorMetal.values()) {
-            blocks.add(registerBlock(metal.id() + "_" + suffix, factory.get()));
+            String path = metal.id() + "_" + suffix;
+            blocks.add(registerBlock(path, factory.apply(path)));
         }
         return blocks;
     }
 
-    static AbstractBlock.Settings decorSettings() {
-        return AbstractBlock.Settings.create()
-                .mapColor(MapColor.IRON_GRAY)
+    private static BlockBehaviour.Properties properties(String path) {
+        return BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, id(path)));
+    }
+
+    static BlockBehaviour.Properties decorSettings(String path) {
+        return properties(path)
+                .mapColor(MapColor.METAL)
                 .strength(1.5F, 6.0F)
-                .requiresTool()
-                .nonOpaque();
+                .requiresCorrectToolForDrops()
+                .noOcclusion();
     }
 
     static Identifier id(String path) {
-        return Identifier.of(MOD_ID, path);
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 
     static Block registerBlock(String path, Block block) {
@@ -697,7 +704,7 @@ public final class ModBlocks {
             throw new IllegalStateException("Duplicate Daedalon block id: " + id);
         }
 
-        Block registeredBlock = Registry.register(Registries.BLOCK, id, block);
+        Block registeredBlock = Registry.register(BuiltInRegistries.BLOCK, id, block);
         ModItems.registerBlockItem(id, registeredBlock);
         BY_ID.put(id, registeredBlock);
         return registeredBlock;

@@ -1,18 +1,18 @@
 package com.oliver.daedalon.client.model.obj;
 
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class LanternFlameTest {
     @Test void fixedFlameTextureCannotBeConfusedWithPanesStoneOrHardware() {
-        assertTrue(LanternFlame.isFlameTexture(Identifier.of("daedalon","block/lantern_flame")));
+        assertTrue(LanternFlame.isFlameTexture(Identifier.fromNamespaceAndPath("daedalon","block/lantern_flame")));
         assertFalse(LanternFlame.isFlameTexture(LanternGlazing.TEXTURE));
         assertFalse(LanternFlame.isFlameTexture(LanternGlazing.LEAD_TEXTURE));
-        assertFalse(LanternFlame.isFlameTexture(Identifier.of("daedalon","block/bronze")));
-        assertFalse(LanternFlame.isFlameTexture(Identifier.of("daedalon","block/latmion_block")));
+        assertFalse(LanternFlame.isFlameTexture(Identifier.fromNamespaceAndPath("daedalon","block/bronze")));
+        assertFalse(LanternFlame.isFlameTexture(Identifier.fromNamespaceAndPath("daedalon","block/latmion_block")));
         assertFalse(LanternFlame.isFlameTexture(null));
         assertFalse(LanternGlazing.isGlazingTexture(LanternFlame.TEXTURE));
     }

@@ -1,11 +1,11 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.google.gson.JsonParser;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Direction;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Replays the real Astragalos diagonal-bevel failure through the production loader/projector. */
 final class AstragalosProjectionTest {
-    private static final Identifier DEFINITION=Identifier.of("daedalon","models/mesh/plinth_astragalos.json");
+    private static final Identifier DEFINITION=Identifier.fromNamespaceAndPath("daedalon","models/mesh/plinth_astragalos.json");
 
     @Test void actualAdjacentBevelTrianglesKeepOneBasisAndContinuousSharedEdgeUvs() throws Exception {
         ResourceManager resources=resources(false);
@@ -70,7 +70,7 @@ final class AstragalosProjectionTest {
     void plinthBevelDiagonalsKeepOnePhysicalTextureField(String style, int first, int second,
                                                           boolean packaged) throws Exception {
         var resources = packaged ? MeshTestResources.packaged() : MeshTestResources.reference();
-        var id = Identifier.of("daedalon", "models/mesh/plinth_" + style + ".json");
+        var id = Identifier.fromNamespaceAndPath("daedalon", "models/mesh/plinth_" + style + ".json");
         var definition = ObjMeshDefinition.load(resources, id);
         var mesh = ObjMeshParser.parse(resources, definition);
         var positions = MeshTestResources.transformed(definition, mesh);
@@ -115,7 +115,7 @@ final class AstragalosProjectionTest {
         return new float[]{u[0],v[0]};
     }
     static ResourceManager resources(boolean omitMaterialOverride) {
-        ResourcePack pack=(ResourcePack)Proxy.newProxyInstance(ResourcePack.class.getClassLoader(),new Class<?>[]{ResourcePack.class},
+        PackResources pack=(PackResources)Proxy.newProxyInstance(PackResources.class.getClassLoader(),new Class<?>[]{PackResources.class},
                 (proxy,method,args)->method.getName().equals("getId")?"actual Astragalos source assets":null);
         return (ResourceManager)Proxy.newProxyInstance(ResourceManager.class.getClassLoader(),new Class<?>[]{ResourceManager.class},(proxy,method,args)->{
             if(!method.getName().equals("getResource")) throw new AssertionError("Unexpected resource operation: "+method.getName());

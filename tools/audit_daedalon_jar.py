@@ -71,10 +71,6 @@ RESOLVER_CLASS_ENTRIES = {
     "TextureAliasManifest.class",
     "com/oliver/daedalon/client/texturealias/"
     "TextureAliasResourcePack.class",
-    "com/oliver/daedalon/client/texturealias/"
-    "TextureAliasResourcePack$ModAliasResourcePack.class",
-    "com/oliver/daedalon/mixin/client/texturealias/"
-    "ModResourcePackCreatorMixin.class",
     "com/oliver/daedalon/mixin/client/texturealias/"
     "ResourcePackProfileMixin.class",
 }
@@ -111,6 +107,8 @@ def validate_catalogue_resources(entries: set[str]) -> dict[str, set[str]]:
     }
     blockstates = direct_json_names("assets/daedalon/blockstates/")
     items = direct_json_names("assets/daedalon/models/item/")
+    definitions = direct_json_names("assets/daedalon/items/")
+    require(definitions == items, "Every item model must have a 26.4 item definition")
     loot = direct_json_names("data/daedalon/loot_table/blocks/")
     require(blockstates == expected_blocks | {f"{name}.json" for name in INTERNAL_BLOCK_IDS},
             f"JAR must contain exactly {len(expected_blocks)} public Daedalon blockstates and the four internal assembly parts")
@@ -466,12 +464,12 @@ def audit(
             "fabric.mod.json must name Oliver's restricted license",
         )
         require(
-            metadata["depends"].get("minecraft") == "1.21.1",
-            "Daedalon must target Minecraft 1.21.1",
+            metadata["depends"].get("minecraft") == "26.4.1",
+            "Daedalon must target Minecraft 26.4.1",
         )
         require(
-            metadata["depends"].get("java") == ">=21",
-            "Daedalon must target Java 21",
+            metadata["depends"].get("java") == ">=25",
+            "Daedalon must target Java 25",
         )
         require(
             metadata.get("custom", {}).get(
@@ -505,7 +503,6 @@ def audit(
         require(
             set(alias_mixin.get("client", []))
             == {
-                "ModResourcePackCreatorMixin",
                 "ResourcePackProfileMixin",
             },
             "Texture alias mixin config has unexpected client hooks",
@@ -525,7 +522,7 @@ def audit(
         license_entries = sorted(
             entry
             for entry in entries
-            if entry.startswith("LICENSE_daedalon-fabric-mc1.21.1")
+            if entry.startswith("LICENSE_daedalon-fabric-mc26.4.1")
         )
         require(len(license_entries) == 1, "Restricted license is not packaged once")
         license_text = archive.read(license_entries[0]).decode("utf-8")
@@ -569,8 +566,8 @@ def audit(
             "familyCompatibilityGeneration": (
                 EXPECTED_FAMILY_COMPATIBILITY_GENERATION
             ),
-            "minecraft": "1.21.1",
-            "java": 21,
+            "minecraft": "26.4.1",
+            "java": 25,
         },
         "resources": {
             "blockstates": len(blockstates),

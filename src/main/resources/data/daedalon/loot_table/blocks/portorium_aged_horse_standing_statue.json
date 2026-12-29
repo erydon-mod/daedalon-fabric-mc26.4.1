@@ -10,11 +10,9 @@
           "name": "daedalon:portorium_aged_horse_standing_statue"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

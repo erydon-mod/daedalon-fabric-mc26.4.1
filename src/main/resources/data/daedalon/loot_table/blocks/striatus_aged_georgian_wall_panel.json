@@ -10,11 +10,9 @@
           "name": "daedalon:striatus_aged_georgian_wall_panel"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

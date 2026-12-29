@@ -1,8 +1,8 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.shape.ArrayVoxelShape;
-import net.minecraft.util.shape.BitSetVoxelSet;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.phys.shapes.ArrayVoxelShape;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** The rendered shaft perimeter rises vertically, then tapers to the circular carving. */
 final class CapitalCollarShapes {
@@ -27,14 +27,14 @@ final class CapitalCollarShapes {
 
     private static VoxelShape build(CapitalTransition transition, CapitalBlock.Size size) {
         if (transition.isPilaster()) return size == CapitalBlock.Size.STANDARD
-                ? CapitalPilaster.neckShape(transition.pilasterFacing(), GRID) : net.minecraft.util.shape.VoxelShapes.empty();
+                ? CapitalPilaster.neckShape(transition.pilasterFacing(), GRID) : net.minecraft.world.phys.shapes.Shapes.empty();
         double[][][] rings = transition.rings(size);
         double span = size == CapitalBlock.Size.DOUBLE ? 2 : 1;
         double[] axis = new double[GRID + 1];
         double[] heights = new double[BANDS + 1];
         for (int i = 0; i <= GRID; i++) axis[i] = span * i / GRID;
         for (int i = 0; i <= BANDS; i++) heights[i] = span * CapitalTransition.HEIGHT * i / BANDS;
-        var occupied = new BitSetVoxelSet(GRID, BANDS, GRID);
+        var occupied = new BitSetDiscreteVoxelShape(GRID, BANDS, GRID);
         for (int y = 0; y < BANDS; y++) {
             double sample = (heights[y] + heights[y + 1]) * .5;
             double t = Math.max(0, (sample - rings[1][0][1]) / (rings[2][0][1] - rings[1][0][1]));
@@ -44,7 +44,7 @@ final class CapitalCollarShapes {
                 section[i][1] = rings[1][i][2] + t * (rings[2][i][2] - rings[1][i][2]);
             }
             for (int x = 0; x < GRID; x++) for (int z = 0; z < GRID; z++) {
-                if (contains(section, (axis[x] + axis[x+1]) * .5, (axis[z] + axis[z+1]) * .5)) occupied.set(x, y, z);
+                if (contains(section, (axis[x] + axis[x+1]) * .5, (axis[z] + axis[z+1]) * .5)) occupied.fill(x, y, z);
             }
         }
         return new Collar(occupied, axis, heights);
@@ -60,6 +60,6 @@ final class CapitalCollarShapes {
     }
 
     private static final class Collar extends ArrayVoxelShape {
-        Collar(BitSetVoxelSet cells, double[] horizontal, double[] heights) { super(cells, horizontal, heights, horizontal); }
+        Collar(BitSetDiscreteVoxelShape cells, double[] horizontal, double[] heights) { super(cells, horizontal, heights, horizontal); }
     }
 }

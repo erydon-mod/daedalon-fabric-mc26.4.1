@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,11 +47,11 @@ public final class ShaderTerrainNormalBridge {
     // lighting face. Exterior stone also carries its visibility through clipping.
     static int lanternSurfaceTag(int material, Direction projection, boolean exterior) {
         if (material < 0 || material > 255) throw new IllegalArgumentException("Invalid lantern material");
-        return LANTERN_SURFACE_SIGNATURE | (exterior ? LANTERN_EXTERIOR : 0) | projection.getId() << 8 | material;
+        return LANTERN_SURFACE_SIGNATURE | (exterior ? LANTERN_EXTERIOR : 0) | projection.get3DDataValue() << 8 | material;
     }
 
     static Direction lanternProjection(int tag) {
-        return Direction.byId((tag >> 8) & 7);
+        return Direction.from3DDataValue((tag >> 8) & 7);
     }
 
     static boolean isLanternExterior(int tag) {

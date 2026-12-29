@@ -5,8 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.oliver.daedalon.client.search.DaedalonCatalogue;
 import com.oliver.daedalon.client.search.DaedalonSearchVocabulary;
 import me.shedaniel.rei.api.common.entry.EntryStack;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
@@ -37,7 +37,7 @@ public abstract class ReiGlaciumGroupRepresentativeMixin {
     @Unique
     private static String daedalon$path(Object entry) {
         if (entry instanceof EntryStack<?> stack && stack.getValue() instanceof ItemStack item) {
-            var id = Registries.ITEM.getId(item.getItem());
+            var id = BuiltInRegistries.ITEM.getKey(item.getItem());
             if (id.getNamespace().equals("daedalon")) return id.getPath();
         }
         return null;

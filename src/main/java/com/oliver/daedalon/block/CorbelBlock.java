@@ -1,28 +1,27 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.DirectionProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
 
 /** A wall-facing architectural corbel whose top remains fixed at Y=16. */
 public final class CorbelBlock extends Block {
-    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<CorbelSize> SIZE =
-            EnumProperty.of("size", CorbelSize.class);
+            EnumProperty.create("size", CorbelSize.class);
     public static final float SOURCE_TOP_Y = 3.0F;
     public static final float TOP_ANCHOR_Y = 1.0F;
     public static final float LARGE_WIDTH_IN_BLOCKS = 1.0F;
@@ -36,46 +35,46 @@ public final class CorbelBlock extends Block {
 
     private final Style style;
 
-    public CorbelBlock(Settings settings, Style style) {
-        super(settings);
+    public CorbelBlock(Properties properties, Style style) {
+        super(properties);
         this.style = style;
-        setDefaultState(getStateManager().getDefaultState()
-                .with(SIZE, CorbelSize.MEDIUM)
-                .with(FACING, Direction.NORTH));
+        registerDefaultState(getStateDefinition().any()
+                .setValue(SIZE, CorbelSize.MEDIUM)
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE, FACING);
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
-        return getDefaultState().with(
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState().setValue(
                 FACING,
-                context.getHorizontalPlayerFacing().getOpposite()
+                context.getHorizontalDirection().getOpposite()
         );
     }
 
     @Override
-    public BlockState rotate(BlockState state, BlockRotation rotation) {
-        return state.with(FACING, rotation.rotate(state.get(FACING)));
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return rotate(state, mirror.getRotation(state.get(FACING)));
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return rotate(state, mirror.getRotation(state.getValue(FACING)));
     }
 
     @Override
-    public VoxelShape getOutlineShape(
+    public VoxelShape getShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
-        CorbelSize size = state.get(SIZE);
-        int turns = rotationStepsFromSouth(state.get(FACING)) * 2;
+        CorbelSize size = state.getValue(SIZE);
+        int turns = rotationStepsFromSouth(state.getValue(FACING)) * 2;
         float scale = style.modelScale(size), shift = style.wallAnchorShift(size);
         return MeshVoxelShapes.pose(style.resourceStem(), turns, scale, scale, scale,
                 .5 + DecorOrientation.rotateX(0, shift, turns), TOP_ANCHOR_Y - SOURCE_TOP_Y * scale,
@@ -85,21 +84,21 @@ public final class CorbelBlock extends Block {
     @Override
     public VoxelShape getCollisionShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
-        return getOutlineShape(state, world, pos, context);
+        return getShape(state, world, pos, context);
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     public Style style() {
@@ -190,7 +189,7 @@ public final class CorbelBlock extends Block {
 
     }
 
-    public enum CorbelSize implements StringIdentifiable {
+    public enum CorbelSize implements StringRepresentable {
         SMALL("small", 1, 2.0F / 9.0F),
         MEDIUM("medium", 2, 1.0F / 3.0F),
         LARGE("large", 3, 2.0F / 3.0F);
@@ -214,7 +213,7 @@ public final class CorbelBlock extends Block {
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return serializedName;
         }
 

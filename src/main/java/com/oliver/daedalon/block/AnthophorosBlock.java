@@ -1,99 +1,100 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Waterloggable;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.fluid.Fluid;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.ShovelItem;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.util.ItemActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
-import net.minecraft.world.event.GameEvent;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Item;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.gameevent.GameEvent;
 
 /** Hollow planter with contained earth or water and one shared mesh per width. */
-public final class AnthophorosBlock extends BenchBlock implements Waterloggable {
-    public static final EnumProperty<Contents> CONTENTS = EnumProperty.of("contents", Contents.class);
+public final class AnthophorosBlock extends BenchBlock implements SimpleWaterloggedBlock {
+    public static final EnumProperty<Contents> CONTENTS = EnumProperty.create("contents", Contents.class);
     public static final double HEIGHT = 1.0;
     public static final double DEPTH = 1.188486;
     public static final double FLOOR_HEIGHT = 0.26;
 
-    public AnthophorosBlock(Settings settings) {
-        super(settings, "anthophoros");
-        setDefaultState(getDefaultState().with(CONTENTS, Contents.EMPTY));
+    public AnthophorosBlock(Properties properties) {
+        super(properties, "anthophoros");
+        registerDefaultState(defaultBlockState().setValue(CONTENTS, Contents.EMPTY));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
-        super.appendProperties(builder);
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
         builder.add(CONTENTS);
     }
 
     @Override
-    public ItemActionResult onUseWithItem(net.minecraft.item.ItemStack usedStack, BlockState state, World world, BlockPos pos, PlayerEntity player,
-                              Hand hand, BlockHitResult hit) {
-        ItemStack held = player.getStackInHand(hand);
-        Contents contents = state.get(CONTENTS);
+    public InteractionResult useItemOn(net.minecraft.world.item.ItemStack usedStack, BlockState state, Level world, BlockPos pos, Player player,
+                              InteractionHand hand, BlockHitResult hit) {
+        ItemStack held = player.getItemInHand(hand);
+        Contents contents = state.getValue(CONTENTS);
         boolean addingEarth = contents.canFillWith(Contents.EARTH)
-                && (held.isOf(Items.DIRT) || held.isOf(Items.COARSE_DIRT) || held.isOf(Items.ROOTED_DIRT));
-        boolean removingEarth = contents == Contents.EARTH && held.getItem() instanceof ShovelItem;
-        if (!addingEarth && !removingEarth) return ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        if (!world.isClient && world.setBlockState(pos,
-                state.with(CONTENTS, addingEarth ? Contents.EARTH : Contents.EMPTY), Block.NOTIFY_ALL)) {
-            if (!player.getAbilities().creativeMode) {
+                && (held.is(Items.DIRT) || held.is(Items.COARSE_DIRT) || held.is(Items.ROOTED_DIRT));
+        boolean removingEarth = contents == Contents.EARTH && held.getItem() instanceof Item;
+        if (!addingEarth && !removingEarth) return InteractionResult.TRY_WITH_EMPTY_HAND;
+        if (!world.isClientSide() && world.setBlock(pos,
+                state.setValue(CONTENTS, addingEarth ? Contents.EARTH : Contents.EMPTY), Block.UPDATE_ALL)) {
+            if (!player.getAbilities().instabuild) {
                 if (addingEarth) {
-                    held.decrement(1);
+                    held.shrink(1);
                 } else {
-                    Block.dropStack(world, pos, new ItemStack(Items.DIRT));
-                    held.damage(1, player, LivingEntity.getSlotForHand(hand));
+                    Block.popResource(world, pos, new ItemStack(Items.DIRT));
+                    held.hurtAndBreak(1, player, hand);
                 }
             }
-            world.playSound(null, pos, addingEarth ? SoundEvents.BLOCK_GRAVEL_PLACE : SoundEvents.BLOCK_GRAVEL_BREAK,
-                    SoundCategory.BLOCKS, 1.0F, 1.0F);
-            world.emitGameEvent(player, GameEvent.BLOCK_CHANGE, pos);
+            var sounds = net.minecraft.world.level.block.Blocks.GRAVEL.defaultBlockState().getSounds(world);
+            (addingEarth ? sounds.placeSound() : sounds.breakSound()).ifPresent(sound ->
+                    world.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F));
+            world.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
         }
-        return ItemActionResult.success(world.isClient);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public boolean canFillWithFluid(PlayerEntity player, BlockView world, BlockPos pos, BlockState state, Fluid fluid) {
-        return state.get(CONTENTS).canFillWith(Contents.WATER) && fluid == Fluids.WATER;
+    public boolean canPlaceLiquid(net.minecraft.world.entity.LivingEntity player, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
+        return state.getValue(CONTENTS).canFillWith(Contents.WATER) && fluid.getType() == Fluids.WATER;
     }
 
     @Override
-    public boolean tryFillWithFluid(WorldAccess world, BlockPos pos, BlockState state, FluidState fluidState) {
-        if (!canFillWithFluid(null, world, pos, state, fluidState.getFluid())) return false;
+    public boolean placeLiquid(LevelAccessor world, BlockPos pos, BlockState state, FluidState fluidState) {
+        if (!canPlaceLiquid(null, world, pos, state, fluidState)) return false;
         // Like the fountain, this is contained water: do not expose an ordinary
         // FluidState or schedule water ticks that would spill through the shell.
-        return world.isClient() || world.setBlockState(pos, state.with(CONTENTS, Contents.WATER), Block.NOTIFY_ALL);
+        return world.isClientSide() || world.setBlock(pos, state.setValue(CONTENTS, Contents.WATER), Block.UPDATE_ALL);
     }
 
     @Override
-    public ItemStack tryDrainFluid(PlayerEntity player, WorldAccess world, BlockPos pos, BlockState state) {
-        if (state.get(CONTENTS) != Contents.WATER) return ItemStack.EMPTY;
-        if (!world.isClient() && !world.setBlockState(pos, state.with(CONTENTS, Contents.EMPTY), Block.NOTIFY_ALL)) {
+    public ItemStack pickupBlock(net.minecraft.world.entity.LivingEntity player, LevelAccessor world, BlockPos pos, BlockState state) {
+        if (state.getValue(CONTENTS) != Contents.WATER) return ItemStack.EMPTY;
+        if (!world.isClientSide() && !world.setBlock(pos, state.setValue(CONTENTS, Contents.EMPTY), Block.UPDATE_ALL)) {
             return ItemStack.EMPTY;
         }
         return new ItemStack(Items.WATER_BUCKET);
     }
 
-    public enum Contents implements StringIdentifiable {
+    public enum Contents implements StringRepresentable {
         EMPTY("empty"), EARTH("earth"), WATER("water");
 
         private final String id;
@@ -108,7 +109,7 @@ public final class AnthophorosBlock extends BenchBlock implements Waterloggable 
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return id;
         }
     }
@@ -118,14 +119,14 @@ public final class AnthophorosBlock extends BenchBlock implements Waterloggable 
     @Override
     protected VoxelShape shape(BlockState state) {
         VoxelShape shell = super.shape(state);
-        if (state.get(CONTENTS) != Contents.EARTH) return shell;
+        if (state.getValue(CONTENTS) != Contents.EARTH) return shell;
         return EARTH_SHAPES.computeIfAbsent(shell, key -> {
-            AnthophorosFillProfile fill = AnthophorosFillProfile.forWidth(state.get(WIDTH));
-            boolean alongX = state.get(FACING).getAxis() == Direction.Axis.Z;
+            AnthophorosFillProfile fill = AnthophorosFillProfile.forWidth(state.getValue(WIDTH));
+            boolean alongX = state.getValue(FACING).getAxis() == Direction.Axis.Z;
             double x = alongX ? fill.halfWidth() : fill.halfDepth();
             double z = alongX ? fill.halfDepth() : fill.halfWidth();
-            return net.minecraft.util.shape.VoxelShapes.combine(key, net.minecraft.util.shape.VoxelShapes.cuboid(
-                    .5 - x, FLOOR_HEIGHT, .5 - z, .5 + x, fill.surfaceY(), .5 + z), net.minecraft.util.function.BooleanBiFunction.OR);
+            return net.minecraft.world.phys.shapes.Shapes.join(key, net.minecraft.world.phys.shapes.Shapes.create(
+                    .5 - x, FLOOR_HEIGHT, .5 - z, .5 + x, fill.surfaceY(), .5 + z), net.minecraft.world.phys.shapes.BooleanOp.OR);
         });
     }
 }

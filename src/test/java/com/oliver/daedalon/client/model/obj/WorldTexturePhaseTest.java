@@ -88,10 +88,10 @@ final class WorldTexturePhaseTest {
         for (int dz : new int[]{-1, 1}) {
             int repeatedPairs = 0;
             int constantRows = 0;
-            for (int offset = 0; offset < 6; offset++) {
+            for (int move = 0; move < 6; move++) {
                 int repeated = 0;
                 for (int x = -3; x < 3; x++) {
-                    int z = x * dz + offset;
+                    int z = x * dz + move;
                     if (WorldTexturePhase.carvingOrigin(x, -7, z)
                             == WorldTexturePhase.carvingOrigin(x + 1, -7, z + dz)) repeated++;
                 }

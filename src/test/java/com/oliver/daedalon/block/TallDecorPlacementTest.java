@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +37,7 @@ final class TallDecorPlacementTest {
     @Test
     void outerFountainPartHitIsValidatedInItsOwnWorldCell() {
         BlockPos anchorPos = new BlockPos(10, 64, 20);
-        BlockPos partPos = anchorPos.add(2, 0, 0);
+        BlockPos partPos = anchorPos.offset(2, 0, 0);
         VoxelShape partOutline = FountainBasinGeometry.outlinePartShape(
                 FountainBasinBlock.Style.GOTHIC,
                 FountainBasinBlock.Size.LARGE,
@@ -46,23 +46,23 @@ final class TallDecorPlacementTest {
                 0,
                 0
         );
-        Vec3d start = Vec3d.of(partPos).add(2, .6, .5);
-        var actual = partOutline.raycast(start, start.add(-3, 0, 0), partPos);
+        Vec3 start = Vec3.atLowerCornerOf(partPos).add(2, .6, .5);
+        var actual = partOutline.clip(start, start.add(-3, 0, 0), partPos);
         org.junit.jupiter.api.Assertions.assertNotNull(actual);
-        Vec3d hit = actual.getPos();
+        Vec3 hit = actual.getLocation();
 
         assertTrue(TallDecorPlacement.containsHit(partOutline, partPos, hit));
         assertFalse(TallDecorPlacement.containsHit(partOutline, anchorPos, hit));
         assertEquals(
-                new Vec3d(1.0D, 0.25D, 0.0D),
-                TallDecorPlacement.clampForVanillaPacketCheck(new Vec3d(2.25D, 0.25D, 0.0D))
+                new Vec3(1.0D, 0.25D, 0.0D),
+                TallDecorPlacement.clampForVanillaPacketCheck(new Vec3(2.25D, 0.25D, 0.0D))
         );
     }
 
     @Test
     void outerFountainPartRejectsAHitOutsideItsActualShape() {
         BlockPos anchorPos = new BlockPos(10, 64, 20);
-        BlockPos partPos = anchorPos.add(2, 0, 0);
+        BlockPos partPos = anchorPos.offset(2, 0, 0);
         VoxelShape partOutline = FountainBasinGeometry.outlinePartShape(
                 FountainBasinBlock.Style.GOTHIC,
                 FountainBasinBlock.Size.LARGE,
@@ -71,9 +71,9 @@ final class TallDecorPlacementTest {
                 0,
                 0
         );
-        Vec3d spoofedHit = new Vec3d(
+        Vec3 spoofedHit = new Vec3(
                 partPos.getX() + midpoint(partOutline, Direction.Axis.X),
-                partPos.getY() + partOutline.getMax(Direction.Axis.Y) + 0.25D,
+                partPos.getY() + partOutline.max(Direction.Axis.Y) + 0.25D,
                 partPos.getZ() + midpoint(partOutline, Direction.Axis.Z)
         );
 
@@ -81,6 +81,6 @@ final class TallDecorPlacementTest {
     }
 
     private static double midpoint(VoxelShape shape, Direction.Axis axis) {
-        return (shape.getMin(axis) + shape.getMax(axis)) * 0.5D;
+        return (shape.min(axis) + shape.max(axis)) * 0.5D;
     }
 }

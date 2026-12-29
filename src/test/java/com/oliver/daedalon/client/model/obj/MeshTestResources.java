@@ -1,12 +1,12 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.resource.DirectoryResourcePack;
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Direction;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.Direction;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -105,17 +105,17 @@ final class MeshTestResources {
     }
 
     private static ResourceManager resources(boolean packaged) {
-        var pack = new DirectoryResourcePack(com.oliver.daedalon.client.TestResourcePacks.info("Daedalon mesh test"), Path.of("src/main/resources"));
+        var pack = new PathPackResources(com.oliver.daedalon.client.TestResourcePacks.info("Daedalon mesh test"), Path.of("src/main/resources"));
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(),
                 new Class<?>[]{ResourceManager.class}, (proxy, method, args) -> {
                     if (!method.getName().equals("getResource")) throw new AssertionError(method);
                     Identifier id = (Identifier) args[0];
-                    InputSupplier<InputStream> input;
+                    IoSupplier<InputStream> input;
                     if (packaged) {
                         var url = MeshTestResources.class.getResource("/assets/" + id.getNamespace() + "/" + id.getPath());
                         input = url == null ? null : url::openStream;
                     } else {
-                        input = pack.open(ResourceType.CLIENT_RESOURCES, id);
+                        input = pack.getResource(PackType.CLIENT_RESOURCES, id);
                     }
                     return input == null ? Optional.empty() : Optional.of(new Resource(pack, input));
                 });

@@ -1,11 +1,11 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 
 /** Shared implementation for the approved classical statue batch. */
 public final class ClassicalStatueBlock extends StatueBlock {
-    public ClassicalStatueBlock(Settings settings, Style style) {
-        super(settings, style.profile());
+    public ClassicalStatueBlock(Properties properties, Style style) {
+        super(properties, style.profile());
     }
 
     /**

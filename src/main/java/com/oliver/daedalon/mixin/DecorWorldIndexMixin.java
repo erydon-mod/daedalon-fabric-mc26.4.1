@@ -1,12 +1,12 @@
 package com.oliver.daedalon.mixin;
 
 import com.oliver.daedalon.block.FinialRaycast;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 /** Empty worlds only read a null reference when Minecraft queries rays or entity motion. */
-@Mixin(World.class)
+@Mixin(Level.class)
 abstract class DecorWorldIndexMixin implements FinialRaycast.IndexedWorld {
     @Unique private volatile FinialRaycast.Index daedalon$overhangs;
 

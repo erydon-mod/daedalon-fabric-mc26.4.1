@@ -1,104 +1,105 @@
 package com.oliver.daedalon.glaux;
 
 import com.oliver.daedalon.block.TallDecorPlacement;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockEntityProvider;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.TallPlantBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.DirectionProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.ItemActionResult;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldView;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.LevelAccessor;
 import org.jetbrains.annotations.Nullable;
 
 /** The lower cell owns this two-metre ornament. A free upper cell holds its second half. */
-public final class GlauxBlock extends TallPlantBlock implements BlockEntityProvider {
-    private static final com.mojang.serialization.MapCodec<GlauxBlock> CODEC = createCodec(GlauxBlock::new);
-    @Override public com.mojang.serialization.MapCodec<GlauxBlock> getCodec() { return CODEC; }
-    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
-    public GlauxBlock(Settings settings) {
-        super(settings);
-        setDefaultState(getStateManager().getDefaultState().with(HALF, DoubleBlockHalf.LOWER).with(FACING, Direction.SOUTH));
+public final class GlauxBlock extends DoublePlantBlock implements EntityBlock {
+
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public GlauxBlock(Properties properties) {
+        super(properties);
+        registerDefaultState(getStateDefinition().any().setValue(HALF, DoubleBlockHalf.LOWER).setValue(FACING, Direction.SOUTH));
     }
-    @Override protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
-        super.appendProperties(builder); builder.add(FACING);
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder); builder.add(FACING);
     }
-    @Override public @Nullable BlockState getPlacementState(ItemPlacementContext context) {
-        return context.getWorld().isOutOfHeightLimit(context.getBlockPos().up()) ? null
-                : getDefaultState().with(FACING, context.getHorizontalPlayerFacing().getOpposite());
+    @Override public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
+        return context.getLevel().isOutsideBuildHeight(context.getClickedPos().above()) ? null
+                : defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
-    @Override public boolean canPlaceAt(BlockState state, WorldView world, BlockPos pos) {
-        if (state.get(HALF) == DoubleBlockHalf.UPPER) {
-            BlockState lower = world.getBlockState(pos.down());
-            return lower.isOf(this) && lower.get(HALF) == DoubleBlockHalf.LOWER && lower.get(FACING) == state.get(FACING);
+    @Override public boolean canSurvive(BlockState state, LevelReader world, BlockPos pos) {
+        if (state.getValue(HALF) == DoubleBlockHalf.UPPER) {
+            BlockState lower = world.getBlockState(pos.below());
+            return lower.is(this) && lower.getValue(HALF) == DoubleBlockHalf.LOWER && lower.getValue(FACING) == state.getValue(FACING);
         }
-        return world.getBlockState(pos.down()).isSideSolidFullSquare(world, pos.down(), Direction.UP);
+        return world.getBlockState(pos.below()).isFaceSturdy(world, pos.below(), Direction.UP);
     }
-    @Override public void onPlaced(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
-        if (world.getBlockState(pos.up()).isAir()) {
-            world.setBlockState(pos.up(), state.with(HALF, DoubleBlockHalf.UPPER), Block.NOTIFY_ALL);
+    @Override public void setPlacedBy(Level world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        if (world.getBlockState(pos.above()).isAir()) {
+            world.setBlock(pos.above(), state.setValue(HALF, DoubleBlockHalf.UPPER), Block.UPDATE_ALL);
         }
     }
-    @Override public boolean canReplace(BlockState state, ItemPlacementContext context) {
-        if (state.get(HALF) == DoubleBlockHalf.UPPER) {
+    @Override public boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
+        if (state.getValue(HALF) == DoubleBlockHalf.UPPER) {
             return TallDecorPlacement.placingIntoHelper(context)
-                    || !canPlaceAt(state, context.getWorld(), context.getBlockPos());
+                    || !canSurvive(state, context.getLevel(), context.getClickedPos());
         }
-        return super.canReplace(state, context);
+        return super.canBeReplaced(state, context);
     }
-    @Override public BlockState onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-        if (!world.isClient && !player.isCreative() && state.get(HALF) == DoubleBlockHalf.UPPER) {
-            BlockPos owner = pos.down();
+    @Override public BlockState playerWillDestroy(Level world, BlockPos pos, BlockState state, Player player) {
+        if (!world.isClientSide() && !player.isCreative() && state.getValue(HALF) == DoubleBlockHalf.UPPER) {
+            BlockPos owner = pos.below();
             BlockState lower = world.getBlockState(owner);
-            if (lower.isOf(this) && lower.get(HALF) == DoubleBlockHalf.LOWER) {
-                world.breakBlock(owner, true, player);
+            if (lower.is(this) && lower.getValue(HALF) == DoubleBlockHalf.LOWER) {
+                world.destroyBlock(owner, true, player);
             }
         }
-        return super.onBreak(world, pos, state, player);
+        return super.playerWillDestroy(world, pos, state, player);
     }
-    @Override public BlockState getStateForNeighborUpdate(BlockState state,Direction direction,BlockState neighborState,WorldAccess world,BlockPos pos,BlockPos neighborPos) {
-        boolean paired=state.get(HALF)==DoubleBlockHalf.LOWER?direction==Direction.UP:direction==Direction.DOWN;
-        if(paired&&neighborState.isOf(this)&&neighborState.get(HALF)!=state.get(HALF))
-            return state.with(FACING,neighborState.get(FACING));
-        if (state.get(HALF) == DoubleBlockHalf.LOWER && direction == Direction.UP) return state;
-        return super.getStateForNeighborUpdate(state,direction,neighborState,world,pos,neighborPos);
+    @Override public BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader world,
+                net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction direction,
+                BlockPos neighborPos, BlockState neighborState, net.minecraft.util.RandomSource random) {
+        boolean paired=state.getValue(HALF)==DoubleBlockHalf.LOWER?direction==Direction.UP:direction==Direction.DOWN;
+        if(paired&&neighborState.is(this)&&neighborState.getValue(HALF)!=state.getValue(HALF))
+            return state.setValue(FACING,neighborState.getValue(FACING));
+        if (state.getValue(HALF) == DoubleBlockHalf.LOWER && direction == Direction.UP) return state;
+        return super.updateShape(state, world, ticks, pos, direction, neighborPos, neighborState, random);
     }
-    @Override public @Nullable BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
-        return state.get(HALF) == DoubleBlockHalf.LOWER ? new GlauxBlockEntity(pos, state) : null;
+    @Override public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return state.getValue(HALF) == DoubleBlockHalf.LOWER ? new GlauxBlockEntity(pos, state) : null;
     }
-    @Override public ItemActionResult onUseWithItem(net.minecraft.item.ItemStack stack, BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-        if (player.isSneaking() || player.getMainHandStack().isOf(net.minecraft.item.Items.DEBUG_STICK)
-                || player.getOffHandStack().isOf(net.minecraft.item.Items.DEBUG_STICK)) return ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        return ItemActionResult.SUCCESS;
+    @Override public InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level world, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (player.isShiftKeyDown() || player.getMainHandItem().is(net.minecraft.world.item.Items.DEBUG_STICK)
+                || player.getOffhandItem().is(net.minecraft.world.item.Items.DEBUG_STICK)) return InteractionResult.TRY_WITH_EMPTY_HAND;
+        return InteractionResult.SUCCESS;
     }
-    @Override public BlockRenderType getRenderType(BlockState state) { return BlockRenderType.MODEL; }
-    @Override public BlockState rotate(BlockState state, BlockRotation rotation) { return state.with(FACING, rotation.rotate(state.get(FACING))); }
-    @Override public BlockState mirror(BlockState state, BlockMirror mirror) { return rotate(state, mirror.getRotation(state.get(FACING))); }
-    @Override public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        return GlauxShape.get(state.get(HALF) == DoubleBlockHalf.UPPER, state.get(FACING));
+    @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
+    @Override public BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+    @Override public BlockState mirror(BlockState state, Mirror mirror) { return rotate(state, mirror.getRotation(state.getValue(FACING))); }
+    @Override public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+        return GlauxShape.get(state.getValue(HALF) == DoubleBlockHalf.UPPER, state.getValue(FACING));
     }
-    @Override public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) { return getOutlineShape(state, world, pos, context); }
-    @Override public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) { return VoxelShapes.empty(); }
+    @Override public VoxelShape getCollisionShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) { return getShape(state, world, pos, context); }
+    @Override public VoxelShape getOcclusionShape(BlockState state) { return Shapes.empty(); }
     public static float rotationDegrees(Direction facing) {
         return switch (facing) { case SOUTH -> 0; case EAST -> 90; case NORTH -> 180; case WEST -> 270; default -> 0; };
     }

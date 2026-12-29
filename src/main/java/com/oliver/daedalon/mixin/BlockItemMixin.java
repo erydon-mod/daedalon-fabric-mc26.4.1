@@ -8,16 +8,16 @@ import com.oliver.daedalon.block.FountainAssemblyPlacement;
 import com.oliver.daedalon.block.FountainBasinBlock;
 import com.oliver.daedalon.block.TallDecorPlacement;
 import com.oliver.daedalon.item.DaedalonBlockPick;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemUsageContext;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(BlockItem.class)
 abstract class BlockItemMixin {
-    @Inject(method = "writeNbtToBlockEntity", at = @At("RETURN"))
-    private static void daedalon$syncCopiedBowls(World world, PlayerEntity player, BlockPos pos,
+    @Inject(method = "updateCustomBlockEntityTag", at = @At("RETURN"))
+    private static void daedalon$syncCopiedBowls(Level world, Player player, BlockPos pos,
                                                  ItemStack stack, CallbackInfoReturnable<Boolean> result) {
         if (result.getReturnValueZ() && DaedalonBlockPick.copied(stack)) {
             FountainBasinBlock.refreshAssembly(world, pos, world.getBlockState(pos));
@@ -35,19 +35,19 @@ abstract class BlockItemMixin {
     }
 
     @WrapOperation(method = "getPlacementState", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/block/Block;getPlacementState(Lnet/minecraft/item/ItemPlacementContext;)Lnet/minecraft/block/BlockState;"))
-    private BlockState daedalon$checkPickedFootprint(Block block, ItemPlacementContext context, Operation<BlockState> original) {
+            target = "Lnet/minecraft/world/level/block/Block;getStateForPlacement(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"))
+    private BlockState daedalon$checkPickedFootprint(Block block, BlockPlaceContext context, Operation<BlockState> original) {
         BlockState ordinary = original.call(block, context);
-        return DaedalonBlockPick.copied(context.getStack()) && DaedalonBlockPick.owns(block.getDefaultState())
+        return DaedalonBlockPick.copied(context.getItemInHand()) && DaedalonBlockPick.owns(block.defaultBlockState())
                 ? DaedalonBlockPick.placement(block, context, ordinary) : ordinary;
     }
 
-    @Inject(method = "useOnBlock", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "useOn", at = @At("HEAD"), cancellable = true)
     private void daedalon$attachFountainComponent(
-            ItemUsageContext context,
-            CallbackInfoReturnable<ActionResult> callback
+            UseOnContext context,
+            CallbackInfoReturnable<InteractionResult> callback
     ) {
-        ActionResult result = FountainAssemblyPlacement.tryAttach(
+        InteractionResult result = FountainAssemblyPlacement.tryAttach(
                 context,
                 ((BlockItem) (Object) this).getBlock()
         );
@@ -57,11 +57,11 @@ abstract class BlockItemMixin {
     }
 
     @ModifyVariable(
-            method = "place(Lnet/minecraft/item/ItemPlacementContext;)Lnet/minecraft/util/ActionResult;",
+            method = "place(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/InteractionResult;",
             at = @At("HEAD"),
             argsOnly = true
     )
-    private ItemPlacementContext daedalon$placeAboveTallDecor(ItemPlacementContext context) {
+    private BlockPlaceContext daedalon$placeAboveTallDecor(BlockPlaceContext context) {
         var block=((BlockItem) (Object) this).getBlock();
         return FinialSupportPlacement.redirect(CapitalSupportPlacement.redirect(TallDecorPlacement.redirect(context),block),block);
     }

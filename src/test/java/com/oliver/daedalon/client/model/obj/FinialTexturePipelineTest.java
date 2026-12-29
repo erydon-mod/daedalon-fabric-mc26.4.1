@@ -1,8 +1,9 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.client.texture.Sprite;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.sprite.Material;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -18,8 +19,8 @@ final class FinialTexturePipelineTest {
         WorldTexturePhase.Layout layout = WorldTexturePhase.detailedSurface();
         // Standard stone, aged stone and bronze all bind the finial's material slot zero.
         for (int material = 0; material < 3; material++) {
-            Sprite sprite = spriteSentinel();
-            Sprite unrelatedSlot = spriteSentinel();
+            TextureAtlasSprite sprite = spriteSentinel();
+            TextureAtlasSprite unrelatedSlot = spriteSentinel();
             for (int phase = 0; phase < layout.phaseCount(); phase++) {
                 QuadSpy quad = new QuadSpy();
                 quad.tag = ShaderTerrainNormalBridge.encodeObjTag(0);
@@ -44,7 +45,7 @@ final class FinialTexturePipelineTest {
     }
 
     @Test void actualMaterialTransformStillRejectsForeignZeroAndSelectsTheOwnedSlot() throws Exception {
-            Sprite sprite = spriteSentinel();
+            TextureAtlasSprite sprite = spriteSentinel();
             var transform = transform(List.of(sprite), List.of(true), 5);
             QuadSpy foreign = new QuadSpy();
             foreign.tag = 0;
@@ -65,38 +66,38 @@ final class FinialTexturePipelineTest {
                     "Materials that opt out of world phase must keep their existing UV mapping");
     }
 
-    private static RenderContext.QuadTransform transform(List<Sprite> sprites, List<Boolean> worldPhase, int phase) throws Exception {
+    private static QuadTransform transform(List<TextureAtlasSprite> sprites, List<Boolean> worldPhase, int phase) throws Exception {
         Class<?> type = Class.forName(ObjMeshBakedModel.class.getName() + "$TextureTransform");
         Constructor<?> constructor = type.getDeclaredConstructor(List.class, List.class, WorldTexturePhase.Layout.class, int.class, boolean.class, List.class);
         constructor.setAccessible(true);
-        return (RenderContext.QuadTransform) constructor.newInstance(sprites, worldPhase,
-                WorldTexturePhase.detailedSurface(), phase, false, java.util.Collections.nCopies(sprites.size(), net.minecraft.util.Identifier.of("daedalon", "block/test_stone")));
+        return (QuadTransform) constructor.newInstance(sprites.stream().map(s -> new Material.Baked(s, false)).toList(), worldPhase,
+                WorldTexturePhase.detailedSurface(), phase, false, java.util.Collections.nCopies(sprites.size(), net.minecraft.resources.Identifier.fromNamespaceAndPath("daedalon", "block/test_stone")));
     }
 
     private static float[][] cloneRows(float[][] values) {
         return Arrays.stream(values).map(float[]::clone).toArray(float[][]::new);
     }
 
-    private static Sprite spriteSentinel() throws Exception {
-        // Only object identity is needed: the spy intercepts spriteBake before calling any sprite methods.
+    private static TextureAtlasSprite spriteSentinel() throws Exception {
+        // Only object identity is needed: the spy intercepts materialBake before calling any sprite methods.
         // Allocating this test sentinel avoids starting Minecraft or requiring native/GPU libraries in plain JUnit.
         Class<?> type = Class.forName("sun.misc.Unsafe");
         var field = type.getDeclaredField("theUnsafe");
         field.setAccessible(true);
-        return (Sprite) type.getMethod("allocateInstance", Class.class).invoke(field.get(null), Sprite.class);
+        return (TextureAtlasSprite) type.getMethod("allocateInstance", Class.class).invoke(field.get(null), TextureAtlasSprite.class);
     }
 
-    /** The production material transform mutates UVs and calls spriteBake on this spy. */
+    /** The production material transform mutates UVs and calls materialBake on this spy. */
     private static final class QuadSpy {
         float[][] xyz = new float[4][3], normals = new float[4][3], uv = new float[4][2];
         int tag, bakes, bakeFlags;
-        Sprite bakedSprite;
+        TextureAtlasSprite bakedSprite;
         final MutableQuadView view = (MutableQuadView) Proxy.newProxyInstance(MutableQuadView.class.getClassLoader(),
                 new Class<?>[]{MutableQuadView.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "tag" -> { if (args == null || args.length == 0) yield tag; tag = (int) args[0]; yield proxy; }
                     case "u", "v" -> uv[(int) args[0]][method.getName().equals("u") ? 0 : 1];
                     case "uv" -> { uv[(int) args[0]] = new float[]{(float) args[1], (float) args[2]}; yield proxy; }
-                    case "spriteBake" -> { bakedSprite = (Sprite) args[0]; bakeFlags = (int) args[1]; bakes++; yield proxy; }
+                    case "materialBake" -> { bakedSprite = ((Material.Baked) args[0]).sprite(); bakeFlags = (int) args[1]; bakes++; yield proxy; }
                     default -> throw new AssertionError("Unexpected material-pipeline quad operation: " + method.getName());
                 });
 

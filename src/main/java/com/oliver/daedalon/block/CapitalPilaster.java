@@ -2,11 +2,11 @@ package com.oliver.daedalon.block;
 
 import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.ArrayVoxelShape;
-import net.minecraft.util.shape.BitSetVoxelSet;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.ArrayVoxelShape;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -48,17 +48,17 @@ public final class CapitalPilaster {
                 turn(d,r[3],r[4],r[5]),turn(d,r[6],r[7],r[8]));
     }
     static VoxelShape neckShape(Direction d,int grid) {
-        var cells = new BitSetVoxelSet(grid, DATA.masks.length, grid);
+        var cells = new BitSetDiscreteVoxelShape(grid, DATA.masks.length, grid);
         for (int y = 0; y < DATA.masks.length; y++) {
             String mask = DATA.masks[y];
             if (mask.length() != grid * grid) throw new IllegalStateException("Wrong neck grid");
             for (int z = 0; z < grid; z++) for (int x = 0; x < grid; x++) {
                 if (mask.charAt(z * grid + x) != '1') continue;
                 switch (d) {
-                    case NORTH -> cells.set(x, y, z);
-                    case EAST -> cells.set(grid - 1 - z, y, x);
-                    case SOUTH -> cells.set(grid - 1 - x, y, grid - 1 - z);
-                    case WEST -> cells.set(z, y, grid - 1 - x);
+                    case NORTH -> cells.fill(x, y, z);
+                    case EAST -> cells.fill(grid - 1 - z, y, x);
+                    case SOUTH -> cells.fill(grid - 1 - x, y, grid - 1 - z);
+                    case WEST -> cells.fill(z, y, grid - 1 - x);
                     default -> throw new IllegalArgumentException("Vertical mount");
                 }
             }
@@ -68,11 +68,11 @@ public final class CapitalPilaster {
         return new Collar(cells, axis);
     }
     private static final class Collar extends ArrayVoxelShape {
-        Collar(BitSetVoxelSet cells, double[] horizontal) { super(cells, horizontal, DATA.heights, horizontal); }
+        Collar(BitSetDiscreteVoxelShape cells, double[] horizontal) { super(cells, horizontal, DATA.heights, horizontal); }
     }
-    static Box placed(Box b,Direction d,double bottom) {
-        b=b.offset(-.5*d.getOffsetX(),0,-.5*d.getOffsetZ());
-        return new Box(d==Direction.EAST?0:b.minX,bottom,d==Direction.SOUTH?0:b.minZ,
+    static AABB placed(AABB b,Direction d,double bottom) {
+        b=b.move(-.5*d.getStepX(),0,-.5*d.getStepZ());
+        return new AABB(d==Direction.EAST?0:b.minX,bottom,d==Direction.SOUTH?0:b.minZ,
                 d==Direction.WEST?1:b.maxX,b.maxY,d==Direction.NORTH?1:b.maxZ);
     }
 }

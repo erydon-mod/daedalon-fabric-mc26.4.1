@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.search;
 
-import net.minecraft.client.search.SuffixArray;
+import net.minecraft.client.searchtree.SuffixArray;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
@@ -29,12 +29,12 @@ final class DaedalonSearchTextTest {
                     vocabulary.terms("minecraft", "aganite_hedra"));
             assertEquals("Quartz Block", foreign);
             index.add("minecraft:quartz_block", foreign.toLowerCase(java.util.Locale.ROOT));
-            index.build();
-            assertEquals(Set.copyOf(decor), Set.copyOf(index.findAll("daedalon")));
-            assertEquals(Set.copyOf(decor), Set.copyOf(index.findAll("deadalon")));
-            assertEquals(List.of("aganite_zeus_statue"), index.findAll("jupiter"));
-            assertEquals(List.of("aganite_hedra"), index.findAll("bench"));
-            assertEquals(List.of("minecraft:quartz_block"), index.findAll("block"));
+            index.generate();
+            assertEquals(Set.copyOf(decor), Set.copyOf(index.search("daedalon")));
+            assertEquals(Set.copyOf(decor), Set.copyOf(index.search("deadalon")));
+            assertEquals(List.of("aganite_zeus_statue"), index.search("jupiter"));
+            assertEquals(List.of("aganite_hedra"), index.search("bench"));
+            assertEquals(List.of("minecraft:quartz_block"), index.search("block"));
         }
     }
 
@@ -46,10 +46,10 @@ final class DaedalonSearchTextTest {
                 "glacium_aged_hedra", "white_gothic_wall_panel", "black_gothic_frieze", "bronze_zeus_statue", "silver_gothic_frieze")) {
             index.add(path, DaedalonSearchVocabulary.appendTerms("", vocabulary.terms(path)));
         }
-        index.build();
+        index.generate();
         for (String word : List.of("honed", "polished", "ganosis", "mirror")) {
             assertEquals(Set.of("glacium_hedra", "statue_spartan_promachos_glacium"),
-                    Set.copyOf(index.findAll(word)), word);
+                    Set.copyOf(index.search(word)), word);
         }
     }
 
@@ -87,14 +87,14 @@ final class DaedalonSearchTextTest {
         for (String path : List.of("glacium_diota_urn", "bronze_astragalos_plinth", "silver_gothic_lantern")) {
             index.add(path, DaedalonSearchVocabulary.appendTerms("", vocabulary.terms(path)));
         }
-        index.build();
+        index.generate();
         // The existing practical "statue base" alias intentionally also finds a plinth.
         Set<String> statueResults = new HashSet<>(sculptures);
         statueResults.add("bronze_astragalos_plinth");
-        assertEquals(statueResults, Set.copyOf(index.findAll("statue")));
-        assertEquals(List.of("bronze_astragalos_plinth"), index.findAll("statue base"));
-        assertEquals(sculptures, Set.copyOf(index.findAll("sculpture")));
-        assertEquals(olympians, Set.copyOf(index.findAll("olympian")));
-        assertTrue(index.findAll("bust").contains("silver_zeus_bust"));
+        assertEquals(statueResults, Set.copyOf(index.search("statue")));
+        assertEquals(List.of("bronze_astragalos_plinth"), index.search("statue base"));
+        assertEquals(sculptures, Set.copyOf(index.search("sculpture")));
+        assertEquals(olympians, Set.copyOf(index.search("olympian")));
+        assertTrue(index.search("bust").contains("silver_zeus_bust"));
     }
 }

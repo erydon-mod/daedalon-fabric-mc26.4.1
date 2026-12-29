@@ -1,24 +1,24 @@
 package com.oliver.daedalon.mixin;
 
 import com.oliver.daedalon.block.FountainBasinBlock;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.fluid.Fluid;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Gives contained fountain water normal entity-water behaviour without a fluid block. */
-@Mixin(Entity.class)
+@Mixin(net.minecraft.world.entity.EntityFluidInteraction.class)
 abstract class EntityMixin {
     @Unique
     private float daedalon$containedFluidHeight;
@@ -31,25 +31,24 @@ abstract class EntityMixin {
      * by Minecraft are checked for a fountain anchor or one of its proxy parts.
      */
     @Redirect(
-            method = "updateMovementInFluid",
+            method = "update",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/world/World;getFluidState(Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/fluid/FluidState;"
+                    target = "Lnet/minecraft/world/level/BlockGetter;getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;"
             )
     )
-    private FluidState daedalon$includeContainedFountainWater(World world,
+    private FluidState daedalon$includeContainedFountainWater(BlockGetter world,
                                                               BlockPos pos,
-                                                              TagKey<Fluid> fluidTag,
-                                                              double speed) {
+                                                              Entity entity,
+                                                              boolean applyCurrents) {
         daedalon$containedFluidHeight = 0.0F;
         daedalon$containedFluidCell = false;
         BlockState blockState = world.getBlockState(pos);
         FluidState fluidState = blockState.getFluidState();
-        if (!FluidTags.WATER.equals(fluidTag) || !fluidState.isEmpty()) {
+        if (!fluidState.isEmpty()) {
             return fluidState;
         }
 
-        Entity entity = (Entity) (Object) this;
         double containedHeight = FountainBasinBlock.containedWaterSurfaceHeight(
                 world,
                 pos,
@@ -62,18 +61,18 @@ abstract class EntityMixin {
 
         daedalon$containedFluidHeight = (float) containedHeight;
         daedalon$containedFluidCell = true;
-        return Fluids.WATER.getStill(false);
+        return Fluids.WATER.getSource();
     }
 
     @Redirect(
-            method = "updateMovementInFluid",
+            method = "update",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/fluid/FluidState;getHeight(Lnet/minecraft/world/BlockView;Lnet/minecraft/util/math/BlockPos;)F"
+                    target = "Lnet/minecraft/world/level/material/FluidState;getHeight(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"
             )
     )
     private float daedalon$useContainedFountainWaterHeight(FluidState state,
-                                                           BlockView world,
+                                                           BlockGetter world,
                                                            BlockPos pos) {
         if (daedalon$containedFluidCell) {
             return daedalon$containedFluidHeight;
@@ -82,15 +81,15 @@ abstract class EntityMixin {
     }
 
     @Redirect(
-            method = "updateMovementInFluid",
+            method = "update",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/fluid/FluidState;getVelocity(Lnet/minecraft/world/BlockView;Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/util/math/Vec3d;"
+                    target = "Lnet/minecraft/world/level/material/FluidState;getFlow(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/Vec3;"
             )
     )
-    private Vec3d daedalon$keepContainedFountainWaterStill(FluidState state,
-                                                           BlockView world,
+    private Vec3 daedalon$keepContainedFountainWaterStill(FluidState state,
+                                                           BlockGetter world,
                                                            BlockPos pos) {
-        return daedalon$containedFluidCell ? Vec3d.ZERO : state.getVelocity(world, pos);
+        return daedalon$containedFluidCell ? Vec3.ZERO : state.getFlow(world, pos);
     }
 }

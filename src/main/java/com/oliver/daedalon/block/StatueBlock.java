@@ -1,22 +1,21 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.DirectionProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
 
 import java.util.Objects;
 
@@ -27,10 +26,10 @@ import java.util.Objects;
  */
 public abstract class StatueBlock extends Block {
     public static final EnumProperty<DecorOrientation> ORIENTATION = DecorOrientation.PROPERTY;
-    public static final BooleanProperty OFFSET = BooleanProperty.of("offset");
-    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
+    public static final BooleanProperty OFFSET = BooleanProperty.create("offset");
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<StatueSize> SIZE =
-            EnumProperty.of("size", StatueSize.class);
+            EnumProperty.create("size", StatueSize.class);
 
     private static final Direction[] HORIZONTAL_DIRECTIONS = {
             Direction.NORTH,
@@ -41,72 +40,72 @@ public abstract class StatueBlock extends Block {
 
     private final Profile profile;
 
-    protected StatueBlock(Settings settings, Profile profile) {
-        super(settings);
+    protected StatueBlock(Properties properties, Profile profile) {
+        super(properties);
         this.profile = Objects.requireNonNull(profile, "profile");
-        setDefaultState(getStateManager().getDefaultState()
-                .with(SIZE, StatueSize.MEDIUM)
-                .with(OFFSET, false)
-                .with(ORIENTATION, DecorOrientation.STRAIGHT)
-                .with(FACING, Direction.NORTH));
+        registerDefaultState(getStateDefinition().any()
+                .setValue(SIZE, StatueSize.MEDIUM)
+                .setValue(OFFSET, false)
+                .setValue(ORIENTATION, DecorOrientation.STRAIGHT)
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE, OFFSET, FACING, ORIENTATION);
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
-        Direction look = context.getHorizontalPlayerFacing();
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        Direction look = context.getHorizontalDirection();
         // FACING also selects the alcove offset direction. The sculpture looks
         // back towards its owner cell, so a fresh centred placement still faces
         // the player when its saved facing follows the player's look.
-        return getDefaultState().with(FACING, look);
+        return defaultBlockState().setValue(FACING, look);
     }
 
     public final StatueSize effectiveSize(BlockState state) {
-        return state.get(SIZE);
+        return state.getValue(SIZE);
     }
 
     @Override
-    public VoxelShape getOutlineShape(
+    public VoxelShape getShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
-        return profile.collisionShapeFor(effectiveSize(state), state.get(OFFSET), state.get(FACING), state.get(ORIENTATION));
+        return profile.collisionShapeFor(effectiveSize(state), state.getValue(OFFSET), state.getValue(FACING), state.getValue(ORIENTATION));
     }
 
     @Override
-    public VoxelShape getRaycastShape(BlockState state, BlockView world, BlockPos pos) {
-        return profile.collisionShapeFor(effectiveSize(state), state.get(OFFSET), state.get(FACING), state.get(ORIENTATION));
+    public VoxelShape getInteractionShape(BlockState state, BlockGetter world, BlockPos pos) {
+        return profile.collisionShapeFor(effectiveSize(state), state.getValue(OFFSET), state.getValue(FACING), state.getValue(ORIENTATION));
     }
 
     @Override
     public VoxelShape getCollisionShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
-        return profile.collisionShapeFor(effectiveSize(state), state.get(OFFSET), state.get(FACING), state.get(ORIENTATION));
+        return profile.collisionShapeFor(effectiveSize(state), state.getValue(OFFSET), state.getValue(FACING), state.getValue(ORIENTATION));
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     @Override
-    public BlockState rotate(BlockState state, BlockRotation rotation) {
-        return state.with(FACING, rotation.rotate(state.get(FACING)));
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return state.with(FACING, state.get(ORIENTATION).mirrorFacing(state.get(FACING), mirror));
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return state.setValue(FACING, state.getValue(ORIENTATION).mirrorFacing(state.getValue(FACING), mirror));
     }
 
     public final float modelSupportCenterX() {
@@ -125,8 +124,8 @@ public abstract class StatueBlock extends Block {
         return profile.rotationStepsFromSource(facing);
     }
 
-    public final int rotationStepsForPose(Direction facing, boolean offset) {
-        return profile.rotationStepsForPose(facing, offset);
+    public final int rotationStepsForPose(Direction facing, boolean move) {
+        return profile.rotationStepsForPose(facing, move);
     }
 
     public final Profile statueProfile() {
@@ -242,55 +241,55 @@ public abstract class StatueBlock extends Block {
         }
 
         /** Saved facing selects the offset; the physical front looks back at the owner. */
-        public int rotationStepsForPose(Direction facing, boolean offset) {
+        public int rotationStepsForPose(Direction facing, boolean move) {
             // EAST is the published Spartan's historical source-frame label,
             // although its reviewed OBJ front is SOUTH. Keep centred legacy
             // poses and the public source-frame API intact; correct its offset
             // poses using the measured front, just like every other sculpture.
             if (sourceFacing == Direction.EAST) {
-                return offset ? rotationSteps(Direction.SOUTH, facing.getOpposite())
+                return move ? rotationSteps(Direction.SOUTH, facing.getOpposite())
                         : rotationStepsFromSource(facing);
             }
             return rotationStepsFromSource(facing.getOpposite());
         }
 
-        private VoxelShape collisionShapeFor(StatueSize size, boolean offset, Direction facing, DecorOrientation orientation) {
+        private VoxelShape collisionShapeFor(StatueSize size, boolean move, Direction facing, DecorOrientation orientation) {
             if (suppliedShape != null) {
-                int key = ((size.ordinal()*4+horizontalIndex(facing))*2+orientation.ordinal())*2+(offset?1:0);
-                return suppliedPoses.computeIfAbsent(key, ignored -> suppliedPose(size, offset, facing, orientation));
+                int key = ((size.ordinal()*4+horizontalIndex(facing))*2+orientation.ordinal())*2+(move?1:0);
+                return suppliedPoses.computeIfAbsent(key, ignored -> suppliedPose(size, move, facing, orientation));
             }
-            int turns = rotationStepsForPose(facing, offset) * 2 + orientation.ordinal();
+            int turns = rotationStepsForPose(facing, move) * 2 + orientation.ordinal();
             float scale = size.scale();
             float dx = (.5F - modelSupportCenterX) * scale;
             float dz = (.5F - modelSupportCenterZ) * scale;
             double x = .5 + DecorOrientation.rotateX(dx, dz, turns);
             double z = .5 + DecorOrientation.rotateZ(dx, dz, turns);
             double baseY = -modelGroundContactY * scale;
-            if (offset) {
-                x += DecorOrientation.rotateX(facing.getOffsetX(), facing.getOffsetZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE;
-                z += DecorOrientation.rotateZ(facing.getOffsetX(), facing.getOffsetZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE;
+            if (move) {
+                x += DecorOrientation.rotateX(facing.getStepX(), facing.getStepZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE;
+                z += DecorOrientation.rotateZ(facing.getStepX(), facing.getStepZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE;
                 baseY += DecorShapeTransforms.OFFSET_BASE_Y;
             }
             return MeshVoxelShapes.pose(mesh, turns, scale, scale, scale, x, baseY, z);
         }
 
-        private VoxelShape suppliedPose(StatueSize size, boolean offset, Direction facing, DecorOrientation orientation) {
+        private VoxelShape suppliedPose(StatueSize size, boolean move, Direction facing, DecorOrientation orientation) {
             float scale=size.scale();
-            VoxelShape[] scaled={VoxelShapes.empty()};
-            suppliedShape.forEachBox((a,b,c,d,e,f) -> scaled[0]=VoxelShapes.union(scaled[0], VoxelShapes.cuboid(
+            VoxelShape[] scaled={Shapes.empty()};
+            suppliedShape.forAllBoxes((a,b,c,d,e,f) -> scaled[0]=Shapes.or(scaled[0], Shapes.create(
                     .5+(a-modelSupportCenterX)*scale, (b-modelGroundContactY)*scale, .5+(c-modelSupportCenterZ)*scale,
                     .5+(d-modelSupportCenterX)*scale, (e-modelGroundContactY)*scale, .5+(f-modelSupportCenterZ)*scale)));
             VoxelShape shape=scaled[0];
-            for(int i=0;i<rotationStepsForPose(facing,offset);i++) shape=DecorShapeTransforms.rotateClockwise(shape);
+            for(int i=0;i<rotationStepsForPose(facing,move);i++) shape=DecorShapeTransforms.getClockWise(shape);
             if(orientation==DecorOrientation.DIAGONAL) shape=DecorShapeTransforms.diagonal(shape);
-            if (!offset) return shape;
-            return shape.offset(DecorOrientation.rotateX(facing.getOffsetX(),facing.getOffsetZ(),orientation.ordinal())*DecorShapeTransforms.OFFSET_DISTANCE,
+            if (!move) return shape;
+            return shape.move(DecorOrientation.rotateX(facing.getStepX(),facing.getStepZ(),orientation.ordinal())*DecorShapeTransforms.OFFSET_DISTANCE,
                     DecorShapeTransforms.OFFSET_BASE_Y,
-                    DecorOrientation.rotateZ(facing.getOffsetX(),facing.getOffsetZ(),orientation.ordinal())*DecorShapeTransforms.OFFSET_DISTANCE);
+                    DecorOrientation.rotateZ(facing.getStepX(),facing.getStepZ(),orientation.ordinal())*DecorShapeTransforms.OFFSET_DISTANCE);
         }
     }
 
-    public enum StatueSize implements StringIdentifiable {
+    public enum StatueSize implements StringRepresentable {
         SMALL("small", 1),
         MEDIUM("medium", 2),
         LARGE("large", 3);
@@ -312,7 +311,7 @@ public abstract class StatueBlock extends Block {
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return serializedName;
         }
 

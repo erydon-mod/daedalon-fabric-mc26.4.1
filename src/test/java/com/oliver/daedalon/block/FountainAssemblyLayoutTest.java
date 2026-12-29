@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -145,22 +145,22 @@ final class FountainAssemblyLayoutTest {
     @Test
     void stackSelectionFollowsTheActualFootprintAtEachHeight() {
         VoxelShape[] parts = new VoxelShape[FountainBasinGeometry.PART_SHAPE_COUNT];
-        Arrays.fill(parts, VoxelShapes.empty());
+        Arrays.fill(parts, Shapes.empty());
         List<VoxelShape> pieces = List.of(
-                VoxelShapes.cuboid(0.1D, 0.25D, 0.1D, 0.9D, 1.25D, 0.9D),
-                VoxelShapes.cuboid(-0.5D, 1.25D, -0.5D, 1.5D, 2.0D, 1.5D),
-                VoxelShapes.cuboid(0.0D, 2.0D, 0.0D, 1.0D, 2.75D, 1.0D),
-                VoxelShapes.cuboid(0.25D, 2.75D, 0.25D, 0.75D, 3.5D, 0.75D)
+                Shapes.create(0.1D, 0.25D, 0.1D, 0.9D, 1.25D, 0.9D),
+                Shapes.create(-0.5D, 1.25D, -0.5D, 1.5D, 2.0D, 1.5D),
+                Shapes.create(0.0D, 2.0D, 0.0D, 1.0D, 2.75D, 1.0D),
+                Shapes.create(0.25D, 2.75D, 0.25D, 0.75D, 3.5D, 0.75D)
         );
         for (VoxelShape piece : pieces) {
             FountainAssemblyLayout.mergeIntoParts(parts, piece);
         }
 
         VoxelShape shoulder = parts[FountainBasinGeometry.partIndex(0, 2, 0)];
-        var start = new Vec3d(0.05, 0.9, -1);
-        var end = new Vec3d(0.05, 0.9, 2);
-        assertNull(shoulder.raycast(start, end, BlockPos.ORIGIN));
-        assertNotNull(shoulder.raycast(
-                start.add(0, -.4, 0), end.add(0, -.4, 0), BlockPos.ORIGIN));
+        var start = new Vec3(0.05, 0.9, -1);
+        var end = new Vec3(0.05, 0.9, 2);
+        assertNull(shoulder.clip(start, end, BlockPos.ZERO));
+        assertNotNull(shoulder.clip(
+                start.add(0, -.4, 0), end.add(0, -.4, 0), BlockPos.ZERO));
     }
 }

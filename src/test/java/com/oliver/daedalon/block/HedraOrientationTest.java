@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class HedraOrientationTest {
     @Test void oppositeDiagonalIsAppendedWithoutChangingExistingSavedValues() {
         assertEquals(List.of("straight", "diagonal", "straight_90", "diagonal_135"),
-                Arrays.stream(HedraOrientation.values()).map(HedraOrientation::asString).toList());
+                Arrays.stream(HedraOrientation.values()).map(HedraOrientation::getSerializedName).toList());
         assertEquals(List.of(0, 1, 2, 3),
                 Arrays.stream(HedraOrientation.values()).map(axis -> axis.eighthTurns).toList());
         assertSame(HedraOrientation.DIAGONAL_135, HedraOrientation.fromEighthTurns(3));

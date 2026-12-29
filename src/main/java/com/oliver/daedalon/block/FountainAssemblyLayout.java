@@ -1,13 +1,13 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +59,7 @@ public final class FountainAssemblyLayout {
                 FountainBasinGeometry.copyOutlinePartShapes(basinStyle, basinSize, filled, raised);
         List<PlacedBowl> bowls = new ArrayList<>(3);
         double maximumY = FountainBasinGeometry.outlineShape(basinStyle, basinSize, filled, raised)
-                .getMax(Direction.Axis.Y);
+                .max(Direction.Axis.Y);
 
         if (rawPlinthState == null || !(rawPlinthState.getBlock() instanceof PlinthBlock block)
                 || !block.supportsFountains()) {
@@ -79,15 +79,15 @@ public final class FountainAssemblyLayout {
         double baseY = (raised ? 1 : 0) + basinStyle.basinFloorY(basinSize);
         double connectionY = baseY + block.connectionRise(plinthState);
         VoxelShape plinthCollision = block.assemblyCollisionShape(plinthState)
-                .offset(0.0D, baseY, 0.0D);
+                .move(0.0D, baseY, 0.0D);
         VoxelShape plinthOutline = block.assemblyOutlineShape(plinthState, filled)
-                .offset(0.0D, baseY, 0.0D);
+                .move(0.0D, baseY, 0.0D);
         mergeIntoParts(collisionParts, plinthCollision);
         mergeIntoParts(outlineParts, plinthOutline);
-        maximumY = Math.max(maximumY, plinthOutline.getMax(Direction.Axis.Y));
+        maximumY = Math.max(maximumY, plinthOutline.max(Direction.Axis.Y));
         PlacedPlinth placedPlinth = new PlacedPlinth(plinthState, baseY, connectionY);
 
-        int bowlCount = MathHelper.clamp(
+        int bowlCount = Math.clamp(
                 requestedBowlCount,
                 0,
                 maximumBowlCount()
@@ -101,13 +101,13 @@ public final class FountainAssemblyLayout {
             baseY = connectionY;
             connectionY = baseY + bowlStyle.connectionRise(size);
             VoxelShape bowlCollision = FountainBowlModel.collisionShape(bowlStyle, size)
-                    .offset(0.0D, baseY, 0.0D);
+                    .move(0.0D, baseY, 0.0D);
             VoxelShape bowlOutline = FountainBowlModel.outlineShape(bowlStyle, size, filled)
-                    .offset(0.0D, baseY, 0.0D);
+                    .move(0.0D, baseY, 0.0D);
             bowls.add(new PlacedBowl(bowlStyle, size, baseY, connectionY));
             mergeIntoParts(collisionParts, bowlCollision);
             mergeIntoParts(outlineParts, bowlOutline);
-            maximumY = Math.max(maximumY, bowlOutline.getMax(Direction.Axis.Y));
+            maximumY = Math.max(maximumY, bowlOutline.max(Direction.Axis.Y));
         }
 
         return new FountainAssemblyLayout(
@@ -126,7 +126,7 @@ public final class FountainAssemblyLayout {
         if (!(state.getBlock() instanceof PlinthBlock)) {
             throw new IllegalArgumentException("A fountain assembly must begin with a plinth");
         }
-        return state.with(PlinthBlock.OFFSET, false);
+        return state.setValue(PlinthBlock.OFFSET, false);
     }
 
     /** Water changes selection surfaces only, never collision or tier placement. */
@@ -136,11 +136,11 @@ public final class FountainAssemblyLayout {
         if (plinth != null) {
             PlinthBlock block = (PlinthBlock) plinth.state().getBlock();
             mergeIntoParts(updatedOutline, block.assemblyOutlineShape(plinth.state(), filled)
-                    .offset(0.0D, plinth.baseY(), 0.0D));
+                    .move(0.0D, plinth.baseY(), 0.0D));
         }
         for (PlacedBowl bowl : bowls) {
             mergeIntoParts(updatedOutline, FountainBowlModel.outlineShape(bowl.style(), bowl.size(), filled)
-                    .offset(0.0D, bowl.baseY(), 0.0D));
+                    .move(0.0D, bowl.baseY(), 0.0D));
         }
         return new FountainAssemblyLayout(basinStyle, basinSize, raised, plinth, bowls,
                 collisionParts, updatedOutline, maximumY);
@@ -158,19 +158,19 @@ public final class FountainAssemblyLayout {
         return bowls;
     }
 
-    public VoxelShape collisionPartShape(int offsetX, int offsetY, int offsetZ) {
-        return collisionParts[FountainBasinGeometry.partIndex(offsetX, offsetY, offsetZ)];
+    public VoxelShape collisionPartShape(int getX, int offsetY, int getZ) {
+        return collisionParts[FountainBasinGeometry.partIndex(getX, offsetY, getZ)];
     }
 
-    public VoxelShape outlinePartShape(int offsetX, int offsetY, int offsetZ) {
-        return outlineParts[FountainBasinGeometry.partIndex(offsetX, offsetY, offsetZ)];
+    public VoxelShape outlinePartShape(int getX, int offsetY, int getZ) {
+        return outlineParts[FountainBasinGeometry.partIndex(getX, offsetY, getZ)];
     }
 
     public double maximumY() {
         return maximumY;
     }
 
-    public double containedBowlWaterHeight(BlockPos anchorPos, Box box) {
+    public double containedBowlWaterHeight(BlockPos anchorPos, AABB box) {
         double height = 0.0D;
         for (PlacedBowl bowl : bowls) {
             height = Math.max(
@@ -194,46 +194,46 @@ public final class FountainAssemblyLayout {
         }
         int minimumX = Math.max(
                 -FountainBasinGeometry.PART_RADIUS,
-                MathHelper.floor(shape.getMin(Direction.Axis.X))
+                Mth.floor(shape.min(Direction.Axis.X))
         );
         int maximumX = Math.min(
                 FountainBasinGeometry.PART_RADIUS,
-                MathHelper.ceil(shape.getMax(Direction.Axis.X)) - 1
+                Mth.ceil(shape.max(Direction.Axis.X)) - 1
         );
-        int minimumY = Math.max(0, MathHelper.floor(shape.getMin(Direction.Axis.Y)));
+        int minimumY = Math.max(0, Mth.floor(shape.min(Direction.Axis.Y)));
         int maximumY = Math.min(
                 FountainBasinGeometry.MAX_PART_Y,
-                MathHelper.ceil(shape.getMax(Direction.Axis.Y)) - 1
+                Mth.ceil(shape.max(Direction.Axis.Y)) - 1
         );
         int minimumZ = Math.max(
                 -FountainBasinGeometry.PART_RADIUS,
-                MathHelper.floor(shape.getMin(Direction.Axis.Z))
+                Mth.floor(shape.min(Direction.Axis.Z))
         );
         int maximumZ = Math.min(
                 FountainBasinGeometry.PART_RADIUS,
-                MathHelper.ceil(shape.getMax(Direction.Axis.Z)) - 1
+                Mth.ceil(shape.max(Direction.Axis.Z)) - 1
         );
 
         for (int offsetY = minimumY; offsetY <= maximumY; offsetY++) {
-            for (int offsetX = minimumX; offsetX <= maximumX; offsetX++) {
-                for (int offsetZ = minimumZ; offsetZ <= maximumZ; offsetZ++) {
+            for (int getX = minimumX; getX <= maximumX; getX++) {
+                for (int getZ = minimumZ; getZ <= maximumZ; getZ++) {
                     VoxelShape addition = FountainBasinGeometry.clipToPart(
                             shape,
-                            offsetX,
+                            getX,
                             offsetY,
-                            offsetZ
+                            getZ
                     );
                     if (addition.isEmpty()) {
                         continue;
                     }
                     int index = FountainBasinGeometry.partIndex(
-                            offsetX,
+                            getX,
                             offsetY,
-                            offsetZ
+                            getZ
                     );
                     VoxelShape existing = parts[index];
                     parts[index] = existing.isEmpty() ? addition
-                            : VoxelShapes.combine(existing, addition, BooleanBiFunction.OR);
+                            : FountainPartShape.cache(Shapes.joinUnoptimized(existing, addition, BooleanOp.OR));
                 }
             }
         }

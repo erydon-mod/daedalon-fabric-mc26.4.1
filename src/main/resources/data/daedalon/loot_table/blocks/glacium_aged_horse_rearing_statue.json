@@ -10,11 +10,9 @@
           "name": "daedalon:glacium_aged_horse_rearing_statue"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

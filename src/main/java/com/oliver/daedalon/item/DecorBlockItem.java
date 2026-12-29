@@ -1,14 +1,14 @@
 package com.oliver.daedalon.item;
 
 import com.oliver.daedalon.block.*;
-import net.minecraft.block.Block;
-import net.minecraft.item.Item;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
-import net.minecraft.text.TranslatableTextContent;
-import net.minecraft.util.Formatting;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.ChatFormatting;
 
 import java.util.List;
 
@@ -16,23 +16,26 @@ import java.util.List;
 public class DecorBlockItem extends BlockItem {
     private final Hints hints;
 
-    public DecorBlockItem(Block block, Settings settings) {
-        super(block, settings);
+    public DecorBlockItem(Block block, Properties properties) {
+        super(block, properties);
         hints = hintsFor(block);
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-        super.appendTooltip(stack, context, tooltip, type);
-        if (context == Item.TooltipContext.DEFAULT && type.isCreative()) return;
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag type) {
+        super.appendHoverText(stack, context, display, tooltip, type);
+        if (getBlock() instanceof LanternBlock lantern) lantern.appendHoverText(stack, context, tooltip, type);
+        if (getBlock() instanceof PlinthBlock plinth) plinth.appendHoverText(stack, context, display, tooltip, type);
+        if (getBlock() instanceof FountainBasinBlock fountain) fountain.appendHoverText(stack, context, display, tooltip, type);
+        if (context == Item.TooltipContext.EMPTY && type.isCreative()) return;
         for (String key : hints.keys) {
-            tooltip.add(Text.translatable(key).formatted(Formatting.GRAY));
+            tooltip.accept(Component.translatable(key).withStyle(ChatFormatting.GRAY));
         }
     }
 
     /** Keep placement hints out of Creative search while retaining the block's own tooltip lines. */
-    public boolean isPlacementHint(Text line) {
-        if (!(line.getContent() instanceof TranslatableTextContent translation)) return false;
+    public boolean isPlacementHint(Component line) {
+        if (!(line.getContents() instanceof TranslatableContents translation)) return false;
         for (String key : hints.keys) {
             if (key.equals(translation.getKey())) return true;
         }

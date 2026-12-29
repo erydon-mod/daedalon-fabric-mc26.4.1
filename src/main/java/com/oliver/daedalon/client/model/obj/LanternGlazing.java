@@ -1,19 +1,19 @@
 package com.oliver.daedalon.client.model.obj;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import org.joml.Vector3d;
 
 import java.util.List;
 
 /** Fixed lantern panes share ERYDON's glass identity without classifying their stone or metal. */
 public final class LanternGlazing {
-    public static final Identifier TEXTURE = Identifier.of("daedalon", "block/lantern_glazing");
-    public static final Identifier LEAD_TEXTURE = Identifier.of("daedalon", "block/lantern_lead");
-    private static final Identifier ERYDON_GLASS = Identifier.of("erydon", "glazing_crystal_block");
+    public static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("daedalon", "block/lantern_glazing");
+    public static final Identifier LEAD_TEXTURE = Identifier.fromNamespaceAndPath("daedalon", "block/lantern_lead");
+    private static final Identifier ERYDON_GLASS = Identifier.fromNamespaceAndPath("erydon", "glazing_crystal_block");
     private static volatile CachedProxy cachedProxy;
 
     private LanternGlazing() { }
@@ -62,9 +62,9 @@ public final class LanternGlazing {
 
     // Registry lookup is deferred until a real world render, after mod registration.
     private static final class ProxyStates {
-        private static final BlockState VANILLA = Blocks.GLASS.getDefaultState();
-        private static final BlockState ERYDON = Registries.BLOCK.getOrEmpty(ERYDON_GLASS)
-                .map(block -> block.getDefaultState()).orElse(null);
+        private static final BlockState VANILLA = Blocks.GLASS.defaultBlockState();
+        private static final BlockState ERYDON = BuiltInRegistries.BLOCK.getOptional(ERYDON_GLASS)
+                .map(block -> block.defaultBlockState()).orElse(null);
     }
 
     private record CachedProxy(Object2IntMap<BlockState> ids, int id) { }

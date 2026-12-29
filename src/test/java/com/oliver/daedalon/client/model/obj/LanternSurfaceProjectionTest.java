@@ -2,9 +2,9 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.LanternBlock;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +15,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class LanternSurfaceProjectionTest {
-    private static final BlockPos ORIGIN = new BlockPos(-7, 83, 11);
+    private static final BlockPos ZERO = new BlockPos(-7, 83, 11);
     private static final double MIN_SCALE = Math.cos(Math.toRadians(15));
     private static final double EPSILON = 3e-7;
 
@@ -23,17 +23,17 @@ final class LanternSurfaceProjectionTest {
         var point = new ObjMeshData.Vec3(.24F, .31F, .81F);
         float[] u = new float[1], v = new float[1];
         for (var mount : LanternBlock.Mount.values()) for (var size : LanternBlock.Size.values()) {
-            for (Direction facing : Direction.Type.HORIZONTAL) for (Direction axis : Direction.values()) {
+            for (Direction facing : Direction.Plane.HORIZONTAL) for (Direction axis : Direction.values()) {
                 var pose = LanternMeshTransform.forMount(mount, size, facing);
-                var chart = new LanternUvCharts.Chart(axis, axis.getOffsetX(), axis.getOffsetY(), axis.getOffsetZ(), 0);
+                var chart = new LanternUvCharts.Chart(axis, axis.getStepX(), axis.getStepY(), axis.getStepZ(), 0);
                 chart.project(point, u, v, 0);
                 Direction face = pose.rotateFace(axis);
                 double x = pose.x(point.x(), point.z()), y = pose.y(point.y()), z = pose.z(point.x(), point.z());
                 double cx = pose.x(.5F,.5F), cy = pose.y(.5F), cz = pose.z(.5F,.5F);
-                assertEquals(LanternWorldUv.s(face, ORIGIN, x, z),
-                        LanternWorldUv.s(face, ORIGIN, cx, cz) + pose.surfaceS(face, u[0], v[0]), EPSILON);
-                assertEquals(LanternWorldUv.t(face, ORIGIN, y, z),
-                        LanternWorldUv.t(face, ORIGIN, cy, cz) + pose.surfaceT(face, u[0], v[0]), EPSILON);
+                assertEquals(LanternWorldUv.s(face, ZERO, x, z),
+                        LanternWorldUv.s(face, ZERO, cx, cz) + pose.surfaceS(face, u[0], v[0]), EPSILON);
+                assertEquals(LanternWorldUv.t(face, ZERO, y, z),
+                        LanternWorldUv.t(face, ZERO, cy, cz) + pose.surfaceT(face, u[0], v[0]), EPSILON);
             }
         }
     }
@@ -42,7 +42,7 @@ final class LanternSurfaceProjectionTest {
         for (var resources : List.of(MeshTestResources.packaged(), MeshTestResources.reference())) {
             Set<String> groups = new HashSet<>();
             for (String model : List.of("georgian", "gothic", "byzantine", "suspension")) {
-                var id = Identifier.of("daedalon", "models/mesh/lantern_" + model + ".json");
+                var id = Identifier.fromNamespaceAndPath("daedalon", "models/mesh/lantern_" + model + ".json");
                 var definition = ObjMeshDefinition.load(resources, id);
                 var mesh = ObjMeshParser.parse(resources, definition);
                 var positions = MeshTestResources.transformed(definition, mesh);
@@ -97,7 +97,7 @@ final class LanternSurfaceProjectionTest {
                             }
                         }
                     }
-                    for (var size : LanternBlock.Size.values()) for (Direction facing : Direction.Type.HORIZONTAL) {
+                    for (var size : LanternBlock.Size.values()) for (Direction facing : Direction.Plane.HORIZONTAL) {
                         boolean hardware = model.equals("suspension");
                         var pose = pose(face.objectName(), size, facing);
                         var axis = pose.rotateFace(chart.face());

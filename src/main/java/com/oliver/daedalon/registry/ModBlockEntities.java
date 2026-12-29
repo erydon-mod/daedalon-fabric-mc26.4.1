@@ -3,11 +3,11 @@ package com.oliver.daedalon.registry;
 import com.oliver.daedalon.Daedalon;
 import com.oliver.daedalon.block.FountainBasinBlock;
 import com.oliver.daedalon.block.entity.FountainBasinBlockEntity;
-import net.minecraft.block.Block;
-import net.minecraft.block.entity.BlockEntityType;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
 
 public final class ModBlockEntities {
     private static BlockEntityType<FountainBasinBlockEntity> fountainBasin;
@@ -23,12 +23,12 @@ public final class ModBlockEntities {
                 .filter(block -> block instanceof FountainBasinBlock)
                 .toArray(Block[]::new);
         fountainBasin = Registry.register(
-                Registries.BLOCK_ENTITY_TYPE,
-                Identifier.of(Daedalon.MOD_ID, "fountain_basin"),
-                BlockEntityType.Builder.create(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                Identifier.fromNamespaceAndPath(Daedalon.MOD_ID, "fountain_basin"),
+                net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder.create(
                         FountainBasinBlockEntity::new,
                         basinBlocks
-                ).build(null)
+                ).build()
         );
     }
 

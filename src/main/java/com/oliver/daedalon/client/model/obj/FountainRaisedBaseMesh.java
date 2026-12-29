@@ -2,12 +2,12 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.FountainBaseProfile;
 import com.oliver.daedalon.block.FountainBasinBlock;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
 import net.fabricmc.fabric.api.util.TriState;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -20,10 +20,10 @@ final class FountainRaisedBaseMesh {
     private FountainRaisedBaseMesh() { }
 
     static void emit(FountainBasinBlock.Style style, FountainBasinBlock.Size size,
-                     RenderContext context, DecorSurfaceLighting lighting) {
+                     QuadEmitter context, DecorSurfaceLighting lighting) {
         Mesh base = CACHE.computeIfAbsent(KEYS[style.ordinal()][size.ordinal()], FountainRaisedBaseMesh::create);
         if (lighting == null) {
-            base.outputTo(context.getEmitter());
+            base.outputTo(context);
         } else {
             lighting.emitRaisedBase(base, context);
         }
@@ -37,12 +37,12 @@ final class FountainRaisedBaseMesh {
     }
 
     private static Mesh create(Key key) {
-        var renderer = RendererAccess.INSTANCE.getRenderer();
+        var renderer = Renderer.get();
         if (renderer == null) throw new IllegalStateException("No renderer while baking a fountain base");
-        var builder = renderer.meshBuilder();
+        var builder = renderer.mutableMesh();
         // The walls sit several cells from the anchor. Block-local AO samples the anchor's floor
         // for these remote faces, even after their lightmaps have sampled the correct positions.
-        var sideMaterial = renderer.materialFinder().ambientOcclusion(TriState.FALSE).find();
+
         FountainBaseProfile profile = FountainBaseProfile.forStyle(key.style);
         double scale = key.size.modelScale();
         double[][] bottom = new double[profile.vertexCount()][3], top = new double[profile.vertexCount()][3];
@@ -60,25 +60,25 @@ final class FountainRaisedBaseMesh {
             double split = verticalWrapY(profile, key.size);
             if (split > 1e-6 && split < Math.min(top[i][1], top[next][1])) {
                 double[] a = {bottom[i][0], split, bottom[i][2]}, b = {bottom[next][0], split, bottom[next][2]};
-                face(builder.getEmitter().material(sideMaterial), profile, key.size, bottom[i], a, b, bottom[next], face, nx, 0, nz, 1);
-                face(builder.getEmitter().material(sideMaterial), profile, key.size, a, top[i], top[next], b, face, nx, 0, nz, 0);
+                face(builder.emitter().ambientOcclusion(TriState.FALSE), profile, key.size, bottom[i], a, b, bottom[next], face, nx, 0, nz, 1);
+                face(builder.emitter().ambientOcclusion(TriState.FALSE), profile, key.size, a, top[i], top[next], b, face, nx, 0, nz, 0);
             } else {
                 int row = rawV(profile, key.size, .5) >= 1 ? 1 : 0;
-                face(builder.getEmitter().material(sideMaterial), profile, key.size, bottom[i], top[i], top[next], bottom[next], face, nx, 0, nz, row);
+                face(builder.emitter().ambientOcclusion(TriState.FALSE), profile, key.size, bottom[i], top[i], top[next], bottom[next], face, nx, 0, nz, row);
             }
         }
         for (int i = 0; i < profile.triangleCount(); i++) {
             int a = profile.triangleVertex(i, 0), b = profile.triangleVertex(i, 1), c = profile.triangleVertex(i, 2);
-            face(builder.getEmitter(), profile, key.size, bottom[a], bottom[b], bottom[c], bottom[c], Direction.DOWN, 0, -1, 0, 0);
+            face(builder.emitter(), profile, key.size, bottom[a], bottom[b], bottom[c], bottom[c], Direction.DOWN, 0, -1, 0, 0);
             double[] p = top[a], q = top[c], r = top[b];
             double nx = (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]);
             double ny = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]);
             double nz = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
             double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (length > 0) face(builder.getEmitter(), profile, key.size, p, q, r, r, Direction.UP,
+            if (length > 0) face(builder.emitter(), profile, key.size, p, q, r, r, Direction.UP,
                     nx / length, ny / length, nz / length, 0);
         }
-        return builder.build();
+        return builder.immutableCopy();
     }
 
     private static Direction sideProjection(double[] a, double[] b, double nx, double nz) {
@@ -104,7 +104,7 @@ final class FountainRaisedBaseMesh {
             emitter.color(vertex, -1);
         }
         emitter.tag(ShaderTerrainNormalBridge.encodeObjTag(0));
-        emitter.nominalFace(Direction.getFacing((float) nx, (float) ny, (float) nz));
+        emitter.nominalFace(Direction.getApproximateNearest((float) nx, (float) ny, (float) nz));
         emitter.cullFace(null); emitter.emit();
     }
 

@@ -7,13 +7,13 @@ import com.oliver.daedalon.client.FountainParticleOption;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientBlockEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.color.world.BiomeColors;
-import net.minecraft.client.option.ParticlesMode;
-import net.minecraft.client.particle.SpriteProvider;
-import net.minecraft.client.world.ClientWorld;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.server.level.ParticleStatus;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 import java.util.ArrayList;
 
@@ -29,8 +29,8 @@ public final class FountainParticles {
     private static final ArrayList<Drop> DROPS = new ArrayList<>();
     private static final ArrayList<FountainSound> SOUNDS = new ArrayList<>(8);
     private static int soundCursor;
-    private static ClientWorld world;
-    private static SpriteProvider sprites;
+    private static ClientLevel world;
+    private static SpriteSet sprites;
     private static int cursor;
     private static long tick;
     private static FountainParticleBudget budget = FountainParticleBudget.NORMAL;
@@ -38,16 +38,16 @@ public final class FountainParticles {
     private FountainParticles() { }
 
     public static void register() {
-        ParticleFactoryRegistry.getInstance().register(ModParticles.FOUNTAIN_DROP, provider -> {
+        ParticleProviderRegistry.getInstance().register(ModParticles.FOUNTAIN_DROP, provider -> {
             sprites = provider;
             // The controller supplies the receiving pool; do not spawn orphan particles via /particle.
-            return (type, particleWorld, x, y, z, vx, vy, vz) -> null;
+            return (type, particleWorld, x, y, z, vx, vy, vz, random) -> null;
         });
         ClientBlockEntityEvents.BLOCK_ENTITY_LOAD.register((entity, loadedWorld) -> {
             if (entity instanceof FountainBasinBlockEntity basin) {
-                MinecraftClient client = MinecraftClient.getInstance();
+                Minecraft client = Minecraft.getInstance();
                 client.execute(() -> {
-                    if (client.world != loadedWorld || basin.isRemoved()) return;
+                    if (client.level != loadedWorld || basin.isRemoved()) return;
                     useWorld(loadedWorld);
                     for (Source source : SOURCES) if (source.basin == basin) return;
                     SOURCES.add(new Source(basin));
@@ -56,7 +56,7 @@ public final class FountainParticles {
         });
         ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((entity, unloadedWorld) -> {
             if (entity instanceof FountainBasinBlockEntity basin) {
-                MinecraftClient.getInstance().execute(() -> {
+                Minecraft.getInstance().execute(() -> {
                     if (world != unloadedWorld) return;
                     SOURCES.removeIf(source -> {
                         if (source.basin != basin) return false;
@@ -68,34 +68,34 @@ public final class FountainParticles {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             // The network callback for a departed world can arrive after the next connection has loaded.
-            if (client.world == null || client.getNetworkHandler() == handler) useWorld(null);
+            if (client.level == null || client.getConnection() == handler) useWorld(null);
         }));
         ClientTickEvents.END_CLIENT_TICK.register(FountainParticles::tick);
     }
 
-    private static void useWorld(ClientWorld next) {
+    private static void useWorld(ClientLevel next) {
         if (world == next) return;
-        for (FountainSound sound : SOUNDS) MinecraftClient.getInstance().getSoundManager().stop(sound);
+        for (FountainSound sound : SOUNDS) Minecraft.getInstance().getSoundManager().stop(sound);
         SOUNDS.clear();
-        for (Drop drop : DROPS) drop.particle.markDead();
+        for (Drop drop : DROPS) drop.particle.remove();
         DROPS.clear();
         SOURCES.clear();
         cursor = 0;
         world = next;
     }
 
-    private static void tick(MinecraftClient client) {
-        useWorld(client.world);
+    private static void tick(Minecraft client) {
+        useWorld(client.level);
         if (world == null || client.isPaused()) return;
         tick++;
         updateSounds(client);
-        ParticlesMode mode = client.options.getParticles().getValue();
+        ParticleStatus mode = client.options.particles().get();
         FountainParticleBudget selected = FountainParticleBudget.select(FountainParticleOption.isHigh());
         if (selected != budget) {
             if (selected == FountainParticleBudget.NORMAL) {
                 // Switching down immediately releases the extra particles and storage.
                 for (Drop drop : DROPS) {
-                    drop.particle.markDead();
+                    drop.particle.remove();
                     drop.source.live--;
                 }
                 DROPS.clear();
@@ -109,15 +109,15 @@ public final class FountainParticles {
             if (drop.particle.isAlive() && drop.source.matches()
                     && drop.generation == drop.source.generation
                     && tick - drop.born < FountainSprayPlan.MAX_AGE
-                    && mode != ParticlesMode.MINIMAL) return false;
-            drop.particle.markDead();
+                    && mode != ParticleStatus.MINIMAL) return false;
+            drop.particle.remove();
             drop.source.live--;
             return true;
         });
-        if (sprites == null || client.getCameraEntity() == null || mode == ParticlesMode.MINIMAL
-                || (mode == ParticlesMode.DECREASED && (tick & 1) != 0)) return;
+        if (sprites == null || client.getCameraEntity() == null || mode == ParticleStatus.MINIMAL
+                || (mode == ParticleStatus.DECREASED && (tick & 1) != 0)) return;
 
-        int remaining = budget.spawnLimit(mode == ParticlesMode.DECREASED);
+        int remaining = budget.spawnLimit(mode == ParticleStatus.DECREASED);
         int checks = Math.min(SOURCES.size(), MAX_SOURCE_CHECKS);
         for (int i = 0; i < checks && !SOURCES.isEmpty()
                 && remaining > 0 && DROPS.size() < budget.maxParticles(); i++) {
@@ -128,47 +128,47 @@ public final class FountainParticles {
                 SOURCES.remove(--cursor);
                 continue;
             }
-            var pos = source.basin.getPos();
-            if (client.getCameraEntity().squaredDistanceTo(pos.getX() + 0.5,
+            var pos = source.basin.getBlockPos();
+            if (client.getCameraEntity().distanceToSqr(pos.getX() + 0.5,
                     pos.getY() + 2, pos.getZ() + 0.5) > RANGE_SQUARED) continue;
-            BlockState state = source.basin.getCachedState();
+            BlockState state = source.basin.getBlockState();
             if (!(state.getBlock() instanceof FountainBasinBlock basinBlock)
-                    || !state.get(FountainBasinBlock.WATERLOGGED) || source.basin.bowlCount() == 0) continue;
+                    || !state.getValue(FountainBasinBlock.WATERLOGGED) || source.basin.bowlCount() == 0) continue;
             if (!source.matches() || source.plan == null) {
                 source.generation++;
                 source.state = state;
                 source.plinth = source.basin.plinthState();
                 source.bowls = source.basin.bowlCount();
-                source.plan = FountainSprayPlan.create(basinBlock.style(), state.get(FountainBasinBlock.SIZE),
+                source.plan = FountainSprayPlan.create(basinBlock.style(), state.getValue(FountainBasinBlock.SIZE),
                         source.basin.layout(state).bowls());
-                source.color = BiomeColors.getWaterColor(world, pos);
+                source.color = BiomeColors.getAverageWaterColor(world, pos);
                 source.emitter = 0;
             }
             int cadence = source.plan.emissionsPerTick();
-            int count = budget.emissions(cadence, mode == ParticlesMode.DECREASED);
+            int count = budget.emissions(cadence, mode == ParticleStatus.DECREASED);
             for (int j = 0; j < count && remaining > 0 && DROPS.size() < budget.maxParticles()
                     && source.live < budget.maxPerFountain(); j++) {
                 var emitter = source.plan.emitterForEmission(source.emitter);
                 source.emitter = (source.emitter + 1) % cadence;
                 boolean jet = emitter.velocityY() > 0;
                 double spread = jet ? 0.06 : 0.09;
-                double jitterX = (world.random.nextDouble() - 0.5) * spread;
-                double jitterZ = (world.random.nextDouble() - 0.5) * spread;
+                double jitterX = (world.getRandom().nextDouble() - 0.5) * spread;
+                double jitterZ = (world.getRandom().nextDouble() - 0.5) * spread;
                 // Widen rim streams along the lip, never inward through the stone bowl.
                 if (!jet && emitter.x() != 0) {
-                    jitterX = Math.copySign(world.random.nextDouble() * 0.01, emitter.x());
+                    jitterX = Math.copySign(world.getRandom().nextDouble() * 0.01, emitter.x());
                 }
                 if (!jet && emitter.z() != 0) {
-                    jitterZ = Math.copySign(world.random.nextDouble() * 0.01, emitter.z());
+                    jitterZ = Math.copySign(world.getRandom().nextDouble() * 0.01, emitter.z());
                 }
                 double x = emitter.x() + jitterX, z = emitter.z() + jitterZ;
                 if (!emitter.landing().contains(x, z)) continue;
-                double velocityY = emitter.velocityY() * (0.88 + world.random.nextDouble() * 0.24);
+                double velocityY = emitter.velocityY() * (0.88 + world.getRandom().nextDouble() * 0.24);
                 int flight = FountainSprayPlan.flightTicks(emitter.y() - emitter.landing().y(), velocityY);
                 // Spread the crown and let rim streams arc outwards. Constrain the
                 // landing point analytically, without collision or world searches.
-                double driftX = jet ? (world.random.nextDouble()-.5)*.65 : emitter.x()*.09;
-                double driftZ = jet ? (world.random.nextDouble()-.5)*.65 : emitter.z()*.09;
+                double driftX = jet ? (world.getRandom().nextDouble()-.5)*.65 : emitter.x()*.09;
+                double driftZ = jet ? (world.getRandom().nextDouble()-.5)*.65 : emitter.z()*.09;
                 for (int attempt=0; attempt<5 && !emitter.landing().contains(x+driftX,z+driftZ); attempt++) {
                     driftX *= .5; driftZ *= .5;
                 }
@@ -177,8 +177,8 @@ public final class FountainParticles {
                         pos.getX() + 0.5 + x, pos.getY() + emitter.y(), pos.getZ() + 0.5 + z,
                         driftX / flight, velocityY, driftZ / flight,
                         pos.getY() + emitter.landing().y(), source.color,
-                        FountainSprayPlan.dropletScale(world.random.nextFloat()));
-                client.particleManager.addParticle(particle);
+                        FountainSprayPlan.dropletScale(world.getRandom().nextFloat()));
+                client.particleEngine.add(particle);
                 DROPS.add(new Drop(particle, source, source.generation, tick));
                 source.live++;
                 remaining--;
@@ -186,9 +186,9 @@ public final class FountainParticles {
         }
     }
 
-    private static void updateSounds(MinecraftClient client) {
+    private static void updateSounds(Minecraft client) {
         SOUNDS.removeIf(sound -> {
-            if (!sound.isDone() && FountainSound.active(sound.basin, client) && client.getSoundManager().isPlaying(sound)) return false;
+            if (!sound.isStopped() && FountainSound.active(sound.basin, client) && client.getSoundManager().isActive(sound)) return false;
             client.getSoundManager().stop(sound);
             return true;
         });
@@ -232,7 +232,7 @@ public final class FountainParticles {
         Source(FountainBasinBlockEntity basin) { this.basin = basin; }
 
         boolean matches() {
-            return valid && !basin.isRemoved() && state == basin.getCachedState()
+            return valid && !basin.isRemoved() && state == basin.getBlockState()
                     && plinth == basin.plinthState() && bowls == basin.bowlCount();
         }
     }

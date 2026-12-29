@@ -35,10 +35,10 @@ public final class EntasisProfile {
 
     static {
         for (int length = 1; length <= MAX_TAPER_BLOCKS; length++) {
-            for (int offset = 0; offset < length; offset++) {
-                int slice = slice(length, offset);
+            for (int move = 0; move < length; move++) {
+                int slice = slice(length, move);
                 LENGTHS[slice] = length;
-                OFFSETS[slice] = offset;
+                OFFSETS[slice] = move;
             }
         }
     }
@@ -46,8 +46,8 @@ public final class EntasisProfile {
     private EntasisProfile() { }
 
     /** The offset counts upwards from the start of this taper. */
-    public static int slice(int taperBlocks, int offset) {
-        return taperBlocks * (taperBlocks - 1) / 2 + 1 + offset;
+    public static int slice(int taperBlocks, int move) {
+        return taperBlocks * (taperBlocks - 1) / 2 + 1 + move;
     }
 
     public static boolean isTop(int slice) {

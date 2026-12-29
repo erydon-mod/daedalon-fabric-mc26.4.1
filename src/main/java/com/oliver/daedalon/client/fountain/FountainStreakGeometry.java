@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.fountain;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Quaternionf;
 
 /** One camera-facing quad, stretched along projected motion; no extra geometry or allocations. */
@@ -26,6 +26,6 @@ final class FountainStreakGeometry {
         vertex(out,x+bx-ax,y+by-ay,z+bz-az,u0,v1,r,g,b,a,light);
     }
     private static void vertex(VertexConsumer out,float x,float y,float z,float u,float v,float r,float g,float b,float a,int light) {
-        out.vertex(x,y,z).texture(u,v).color(r,g,b,a).light(light);
+        out.addVertex(x,y,z).setUv(u,v).setColor(r,g,b,a).setLight(light);
     }
 }

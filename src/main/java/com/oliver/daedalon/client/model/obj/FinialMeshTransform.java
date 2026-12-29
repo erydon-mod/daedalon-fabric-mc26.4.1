@@ -3,13 +3,14 @@ package com.oliver.daedalon.client.model.obj;
 import com.oliver.daedalon.block.FinialBlock;
 import com.oliver.daedalon.block.FinialSupport;
 import com.oliver.daedalon.block.TwoSizeDecorBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Direction;
 
 /** The ornament stays upright: mounting changes yaw and position, never its pitch. */
-final class FinialMeshTransform implements RenderContext.QuadTransform {
+final class FinialMeshTransform implements QuadTransform {
     private static final java.util.Map<FinialSupport.Fit,FinialMeshTransform[]> CACHE=new java.util.concurrent.ConcurrentHashMap<>();
     private final FinialSupport.Fit fit;
     private final float scale,cos,sin;
@@ -18,7 +19,7 @@ final class FinialMeshTransform implements RenderContext.QuadTransform {
     }
     static FinialMeshTransform forState(BlockState state,FinialBlock block) {
         FinialSupport.Fit fit=FinialSupport.fit(state,block.style());
-        return forFit(fit,state.get(TwoSizeDecorBlock.SIZE));
+        return forFit(fit,state.getValue(TwoSizeDecorBlock.SIZE));
     }
     static FinialMeshTransform forFit(FinialSupport.Fit fit,TwoSizeDecorBlock.Size size) {
         var values=CACHE.computeIfAbsent(fit,key -> new FinialMeshTransform[]{
@@ -39,7 +40,7 @@ final class FinialMeshTransform implements RenderContext.QuadTransform {
         quad.cullFace(null);
         Direction face=quad.nominalFace();
         if(face!=null && face.getAxis().isHorizontal()) {
-            double x=face.getOffsetX()*cos-face.getOffsetZ()*sin,z=face.getOffsetX()*sin+face.getOffsetZ()*cos;
+            double x=face.getStepX()*cos-face.getStepZ()*sin,z=face.getStepX()*sin+face.getStepZ()*cos;
             quad.nominalFace(Math.abs(x)>=Math.abs(z) ? (x>=0 ? Direction.EAST : Direction.WEST)
                     : (z>=0 ? Direction.SOUTH : Direction.NORTH));
         }

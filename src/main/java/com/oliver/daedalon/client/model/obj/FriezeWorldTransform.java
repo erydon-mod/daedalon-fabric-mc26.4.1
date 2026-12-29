@@ -1,12 +1,13 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 /** World-projected repeat UVs after rotation, always within the shared 6x6 surface. */
-final class FriezeWorldTransform implements RenderContext.QuadTransform {
+final class FriezeWorldTransform implements QuadTransform {
     private static final FriezeWorldTransform[] CACHE = createCache();
     private final int steps, xTile, yTile, zTile;
 
@@ -29,7 +30,7 @@ final class FriezeWorldTransform implements RenderContext.QuadTransform {
     @Override public boolean transform(MutableQuadView quad) {
         Direction face=quad.nominalFace();
         if (face != null && face.getAxis().isHorizontal()) {
-            for (int i=0;i<steps;i++) face=face.rotateYClockwise();
+            for (int i=0;i<steps;i++) face=face.getClockWise();
         }
         for (int v=0;v<4;v++) {
             float x=quad.x(v)-.5F,z=quad.z(v)-.5F;

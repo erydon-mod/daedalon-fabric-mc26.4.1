@@ -3,9 +3,9 @@ package com.oliver.daedalon.client.finish;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.oliver.daedalon.client.search.DaedalonSearchVocabulary;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -68,35 +68,35 @@ class DaedalonStoneFinishLabelsPackTest {
         var languages = DaedalonStoneFinishLabelsPack.readLanguages();
         var pack = DaedalonStoneFinishLabelsPack.create(DaedalonSearchVocabulary.index(), languages,
                 Map.of("glacium_hedra", "honed"));
-        ResourcePack original = (ResourcePack) Proxy.newProxyInstance(ResourcePack.class.getClassLoader(),
-                new Class[]{ResourcePack.class}, (proxy, method, args) -> {
+        PackResources original = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(),
+                new Class[]{PackResources.class}, (proxy, method, args) -> {
                     throw new AssertionError("Finish names must not inspect another pack");
                 });
         var packs = List.of(original);
-        assertSame(packs, DaedalonStoneFinishLabelsPack.append(ResourceType.SERVER_DATA, packs, pack));
-        assertSame(packs, DaedalonStoneFinishLabelsPack.append(ResourceType.CLIENT_RESOURCES, packs, null));
-        var result = DaedalonStoneFinishLabelsPack.append(ResourceType.CLIENT_RESOURCES, packs, pack);
+        assertSame(packs, DaedalonStoneFinishLabelsPack.append(PackType.SERVER_DATA, packs, pack));
+        assertSame(packs, DaedalonStoneFinishLabelsPack.append(PackType.CLIENT_RESOURCES, packs, null));
+        var result = DaedalonStoneFinishLabelsPack.append(PackType.CLIENT_RESOURCES, packs, pack);
         assertSame(original, result.get(0));
         assertSame(pack, result.get(1));
         assertEquals(1, labels(pack, "en_us").size());
         assertFalse(labels(pack, "en_us").has("block.daedalon.statue_spartan_promachos_glacium"),
                 "A finish must not be claimed when the renderer excluded that path");
         var textures = new HashSet<Identifier>();
-        pack.findResources(ResourceType.CLIENT_RESOURCES, "daedalon", "textures", (id, input) -> textures.add(id));
+        pack.listResources(PackType.CLIENT_RESOURCES, "daedalon", "textures", (id, input) -> textures.add(id));
         assertTrue(textures.isEmpty());
         for (String namespace : List.of("erydon", "daedalon", "minecraft")) {
             for (String suffix : List.of("", "_s", "_n")) {
-                assertNull(pack.open(ResourceType.CLIENT_RESOURCES, Identifier.of(namespace,
+                assertNull(pack.getResource(PackType.CLIENT_RESOURCES, Identifier.fromNamespaceAndPath(namespace,
                         "textures/block/glacium_block" + suffix + ".png")));
             }
         }
-        assertNull(pack.open(ResourceType.SERVER_DATA, Identifier.of("daedalon", "lang/en_us.json")));
-        assertNull(pack.open(ResourceType.CLIENT_RESOURCES, Identifier.of("erydon", "lang/en_us.json")));
+        assertNull(pack.getResource(PackType.SERVER_DATA, Identifier.fromNamespaceAndPath("daedalon", "lang/en_us.json")));
+        assertNull(pack.getResource(PackType.CLIENT_RESOURCES, Identifier.fromNamespaceAndPath("erydon", "lang/en_us.json")));
     }
 
-    private static JsonObject labels(ResourcePack pack, String language) throws Exception {
-        try (var stream = pack.open(ResourceType.CLIENT_RESOURCES,
-                Identifier.of("daedalon", "lang/" + language + ".json")).get()) {
+    private static JsonObject labels(PackResources pack, String language) throws Exception {
+        try (var stream = pack.getResource(PackType.CLIENT_RESOURCES,
+                Identifier.fromNamespaceAndPath("daedalon", "lang/" + language + ".json")).get()) {
             return JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
         }
     }

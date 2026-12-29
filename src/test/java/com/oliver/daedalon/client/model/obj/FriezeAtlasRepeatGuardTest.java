@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -72,11 +72,11 @@ final class FriezeAtlasRepeatGuardTest {
         return a + (b - a) * fraction;
     }
 
-    private static void assertShift(float[] u, float offset) {
+    private static void assertShift(float[] u, float move) {
         float[] before = u.clone(), v = {0.13F, 0.17F, 0.81F, 0.95F}, beforeV = v.clone();
         assertTrue(FriezeAtlasRepeatGuard.protect(quad(u, v)));
         for (int vertex = 0; vertex < 4; vertex++) {
-            assertEquals(offset, u[vertex] - before[vertex], 1e-7);
+            assertEquals(move, u[vertex] - before[vertex], 1e-7);
             assertEquals(0, Math.IEEEremainder(u[vertex] - before[vertex], 0.5), 1e-7,
                     "The sampled horizontal repeat phase must not change");
             assertTrue(u[vertex] > 0 && u[vertex] < 1);

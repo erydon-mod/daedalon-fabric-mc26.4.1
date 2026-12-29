@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.fountain;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -106,17 +106,22 @@ final class FountainRippleGeometryTest {
         List<Integer> color;
         int light;
 
-        @Override public VertexConsumer vertex(float x, float y, float z) {
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
             this.x = x; this.y = y; this.z = z; return this;
         }
-        @Override public VertexConsumer color(int r, int g, int b, int a) {
+        @Override public VertexConsumer setColor(int argb) {
+            return setColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, argb >>> 24);
+        }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) {
             color = List.of(r, g, b, a); return this;
         }
-        @Override public VertexConsumer texture(float u, float v) { this.u = u; this.v = v; return this; }
-        @Override public VertexConsumer light(int u, int v) { light = u | (v << 16);
+        @Override public VertexConsumer setUv(float u, float v) { this.u = u; this.v = v; return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { light = u | (v << 16);
             vertices.add(new Vertex(x, y, z, this.u, this.v, color, light));
             return this; }
-        @Override public VertexConsumer overlay(int u, int v) { return this; }
-        @Override public VertexConsumer normal(float x, float y, float z) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
+        @Override public VertexConsumer setUv3(float u, float v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
 }

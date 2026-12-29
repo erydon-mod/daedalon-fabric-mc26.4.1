@@ -2,11 +2,12 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.CapitalBlock;
 import com.oliver.daedalon.block.CapitalTransition;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Replays real collar vertices through the capital's actual one-tile material window. */
 final class CapitalTexturePipelineTest {
     @Test void actualCapitalMaterialPipelinePreservesNativeAnd64xTexelDensity() throws Exception {
-        Sprite sprite = spriteSentinel();
+        TextureAtlasSprite sprite = spriteSentinel();
         var material = materialTransform(sprite);
         for (var support : CapitalTransition.values()) {
             if (support == CapitalTransition.NONE || support.isPilaster()) continue;
@@ -27,7 +28,7 @@ final class CapitalTexturePipelineTest {
                     int next = (i + 1) % rings[0].length;
                     for (Direction face : Direction.values()) {
                         Quad quad = new Quad(new double[][]{rings[0][i], rings[1][i], rings[1][next], rings[1][next]}, face);
-                        CapitalTransitionUvTransform.forCell(BlockPos.ORIGIN, 0, 0).transform(quad.view);
+                        CapitalTransitionUvTransform.forCell(BlockPos.ZERO, 0, 0).transform(quad.view);
                         material.transform(quad.view);
                         assertSame(sprite, quad.bakedSprite);
                         assertEquals(1, quad.bakes);
@@ -66,27 +67,27 @@ final class CapitalTexturePipelineTest {
         }
     }
 
-    private static RenderContext.QuadTransform materialTransform(Sprite sprite) throws Exception {
+    private static QuadTransform materialTransform(TextureAtlasSprite sprite) throws Exception {
         Class<?> type = Class.forName(ObjMeshBakedModel.class.getName() + "$TextureTransform");
         var constructor = type.getDeclaredConstructor(List.class, List.class, WorldTexturePhase.Layout.class, int.class, boolean.class, List.class);
         constructor.setAccessible(true);
         // createArchitecturalVariants -> variant(material + "_block") uses blockSurface.
-        return (RenderContext.QuadTransform) constructor.newInstance(List.of(sprite), List.of(true),
-                WorldTexturePhase.blockSurface(), 0, false, List.of(net.minecraft.util.Identifier.of("daedalon", "block/test_stone")));
+        return (QuadTransform) constructor.newInstance(List.of(new Material.Baked(sprite, false)), List.of(true),
+                WorldTexturePhase.blockSurface(), 0, false, List.of(net.minecraft.resources.Identifier.fromNamespaceAndPath("daedalon", "block/test_stone")));
     }
 
-    private static Sprite spriteSentinel() throws Exception {
+    private static TextureAtlasSprite spriteSentinel() throws Exception {
         Class<?> type = Class.forName("sun.misc.Unsafe");
         var field = type.getDeclaredField("theUnsafe");
         field.setAccessible(true);
-        return (Sprite) type.getMethod("allocateInstance", Class.class).invoke(field.get(null), Sprite.class);
+        return (TextureAtlasSprite) type.getMethod("allocateInstance", Class.class).invoke(field.get(null), TextureAtlasSprite.class);
     }
 
     private static final class Quad {
         final double[][] xyz;
         final float[][] uv = new float[4][2];
         final Direction face;
-        Sprite bakedSprite;
+        TextureAtlasSprite bakedSprite;
         int bakes;
         final MutableQuadView view;
 
@@ -100,7 +101,7 @@ final class CapitalTexturePipelineTest {
                         case "uv" -> { uv[(int) args[0]] = new float[]{(float) args[1], (float) args[2]}; yield proxy; }
                         case "nominalFace" -> this.face;
                         case "tag" -> ShaderTerrainNormalBridge.encodeObjTag(0);
-                        case "spriteBake" -> { bakedSprite = (Sprite) args[0]; bakes++; yield proxy; }
+                        case "materialBake" -> { bakedSprite = ((Material.Baked) args[0]).sprite(); bakes++; yield proxy; }
                         default -> throw new AssertionError("UV correction must not mutate geometry or shading: " + method.getName());
                     });
         }

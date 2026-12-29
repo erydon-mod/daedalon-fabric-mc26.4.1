@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -15,7 +15,7 @@ final class VesselCapUvTest {
         try (var files = Files.list(Path.of("src/main/resources/assets/daedalon/models/mesh"))) {
             for (var path : files.filter(p -> p.getFileName().toString().matches("(finial_.*|urn_.*|fountain_pege)\\.json")).toList()) {
                 String name = path.getFileName().toString();
-                var definition = ObjMeshDefinition.load(resources, Identifier.of("daedalon","models/mesh/" + name));
+                var definition = ObjMeshDefinition.load(resources, Identifier.fromNamespaceAndPath("daedalon","models/mesh/" + name));
                 var data = ObjMeshParser.parse(resources, definition);
                 var layout = name.startsWith("urn_") ? WorldTexturePhase.urnSurface() : WorldTexturePhase.detailedSurface();
                 var positions = MeshTestResources.transformed(definition, data);

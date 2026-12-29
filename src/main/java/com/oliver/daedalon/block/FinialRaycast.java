@@ -4,17 +4,17 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.chunk.WorldChunk;
-import net.minecraft.world.chunk.ChunkSection;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.Arrays;
 
@@ -34,60 +34,60 @@ public final class FinialRaycast {
         void daedalon$clearIndex();
     }
 
-    private static Index index(BlockView world,boolean create) {
+    private static Index index(BlockGetter world,boolean create) {
         return world instanceof IndexedWorld indexed ? indexed.daedalon$index(create) : null;
     }
 
     public interface Section {
-        void daedalon$locate(World world, int x, int y, int z);
+        void daedalon$locate(Level world, int x, int y, int z);
     }
 
     public static void registerServer() {
-        ServerChunkEvents.CHUNK_LOAD.register(FinialRaycast::loadChunk);
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> FinialRaycast.loadChunk(level, chunk));
         ServerChunkEvents.CHUNK_UNLOAD.register(FinialRaycast::unloadChunk);
-        ServerWorldEvents.UNLOAD.register((server,world) -> clearWorld(world));
+        ServerLevelEvents.UNLOAD.register((server,world) -> clearWorld(world));
     }
 
-    public static void loadChunk(World world, WorldChunk chunk) {
-        int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ();
+    public static void loadChunk(Level world, LevelChunk chunk) {
+        int x = chunk.getPos().getMinBlockX(), z = chunk.getPos().getMinBlockZ();
         forgetChunk(world, x >> 4, z >> 4);
-        var sections = chunk.getSectionArray();
+        var sections = chunk.getSections();
         for (int i = 0; i < sections.length; i++) {
             var section = sections[i];
             if (section == null) continue;
-            int y = world.getBottomY() + (i << 4);
+            int y = world.getMinY() + (i << 4);
             ((Section)section).daedalon$locate(world,x,y,z);
             loadSection(world,x,y,z,section);
         }
     }
 
-    public static void loadSection(World world,int x0,int y0,int z0,ChunkSection section) {
-        if (!section.hasAny(DecorOverhangs::candidate)) return;
+    public static void loadSection(Level world,int x0,int y0,int z0,LevelChunkSection section) {
+        if (!section.maybeHas(DecorOverhangs::candidate)) return;
         for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             BlockState state = section.getBlockState(x,y,z);
             if (DecorOverhangs.candidate(state)) update(world,new BlockPos(x0+x,y0+y,z0+z),state);
         }
     }
 
-    public static void unloadChunk(World world,WorldChunk chunk) {
-        for (var section:chunk.getSectionArray())
+    public static void unloadChunk(Level world,LevelChunk chunk) {
+        for (var section:chunk.getSections())
             if (section!=null) ((Section)section).daedalon$locate(null,0,0,0);
-        forgetChunk(world,chunk.getPos().x,chunk.getPos().z);
+        forgetChunk(world,chunk.getPos().x(),chunk.getPos().z());
     }
 
-    public static void replaceSection(World world,int x,int y,int z,ChunkSection section) {
+    public static void replaceSection(Level world,int x,int y,int z,LevelChunkSection section) {
         var index=index(world,false);
         if (index!=null) synchronized (index) {
-            var inChunk=index.chunks.get(ChunkPos.toLong(x>>4,z>>4));
+            var inChunk=index.chunks.get(ChunkPos.pack(x>>4,z>>4));
             if (inChunk!=null) for (long key:inChunk.toLongArray()) {
-                if ((BlockPos.unpackLongY(key)>>4)==(y>>4)) remove(index,key);
+                if ((BlockPos.getY(key)>>4)==(y>>4)) remove(index,key);
             }
         }
         loadSection(world,x,y,z,section);
     }
 
-    public static void update(BlockView world, BlockPos owner, BlockState state) {
-        Box bounds = DecorOverhangs.candidate(state) ? DecorOverhangs.bounds(state) : null;
+    public static void update(BlockGetter world, BlockPos owner, BlockState state) {
+        AABB bounds = DecorOverhangs.candidate(state) ? DecorOverhangs.bounds(state) : null;
         var index = index(world,bounds!=null);
         if (index == null) return;
         long key = owner.asLong();
@@ -109,14 +109,14 @@ public final class FinialRaycast {
                     }
             if (touched.isEmpty()) return;
             index.owners.put(key,touched.toLongArray());
-            index.chunks.computeIfAbsent(ChunkPos.toLong(owner.getX()>>4,owner.getZ()>>4), ignored -> new LongOpenHashSet()).add(key);
+            index.chunks.computeIfAbsent(ChunkPos.pack(owner.getX()>>4,owner.getZ()>>4), ignored -> new LongOpenHashSet()).add(key);
         }
     }
 
     private static void remove(Index index,long key) {
         var touched=index.owners.remove(key);
         if (touched==null) return;
-        long chunk=ChunkPos.toLong(BlockPos.unpackLongX(key)>>4,BlockPos.unpackLongZ(key)>>4);
+        long chunk=ChunkPos.pack(BlockPos.getX(key)>>4,BlockPos.getZ(key)>>4);
         var inChunk=index.chunks.get(chunk);
         inChunk.remove(key);
         if (inChunk.isEmpty()) index.chunks.remove(chunk);
@@ -132,26 +132,26 @@ public final class FinialRaycast {
         }
     }
 
-    public static void forgetChunk(BlockView world,int x,int z) {
+    public static void forgetChunk(BlockGetter world,int x,int z) {
         var index=index(world,false);
         if (index==null) return;
         synchronized (index) {
-            var inChunk=index.chunks.get(ChunkPos.toLong(x,z));
+            var inChunk=index.chunks.get(ChunkPos.pack(x,z));
             if (inChunk!=null) for (long key:inChunk.toLongArray()) remove(index,key);
         }
     }
 
-    public static void clearWorld(BlockView world) {
+    public static void clearWorld(BlockGetter world) {
         if (world instanceof IndexedWorld indexed) indexed.daedalon$clearIndex();
     }
 
-    static long[] owners(BlockView world,long cell) {
+    static long[] owners(BlockGetter world,long cell) {
         var index=index(world,false);
         if (index==null) return EMPTY;
         synchronized (index) { return index.cells.getOrDefault(cell,EMPTY); }
     }
 
-    public static boolean active(BlockView world) {
+    public static boolean active(BlockGetter world) {
         var index=index(world,false);
         if (index==null) return false;
         synchronized (index) { return !index.cells.isEmpty(); }
@@ -159,7 +159,7 @@ public final class FinialRaycast {
 
     record Cell(long pos,long[] owners) {}
 
-    static java.util.List<Cell> intersecting(BlockView world,Box box) {
+    static java.util.List<Cell> intersecting(BlockGetter world,AABB box) {
         var index=index(world,false);
         if (index==null) return java.util.List.of();
         int x0=(int)Math.floor(box.minX), y0=(int)Math.floor(box.minY), z0=(int)Math.floor(box.minZ);
@@ -171,7 +171,7 @@ public final class FinialRaycast {
                 for (var it=index.cells.long2ObjectEntrySet().fastIterator();it.hasNext();) {
                     var entry=it.next();
                     long key=entry.getLongKey();
-                    int x=BlockPos.unpackLongX(key), y=BlockPos.unpackLongY(key), z=BlockPos.unpackLongZ(key);
+                    int x=BlockPos.getX(key), y=BlockPos.getY(key), z=BlockPos.getZ(key);
                     if (x<x0 || x>=x1 || y<y0 || y>=y1 || z<z0 || z>=z1) continue;
                     if (result==null) result=new java.util.ArrayList<>();
                     result.add(new Cell(key,entry.getValue()));
@@ -189,7 +189,7 @@ public final class FinialRaycast {
         }
     }
 
-    public static BlockHitResult closest(BlockView world,Vec3d start,Vec3d end,BlockPos cell,BlockState support,BlockHitResult best) {
+    public static BlockHitResult closest(BlockGetter world,Vec3 start,Vec3 end,BlockPos cell,BlockState support,BlockHitResult best) {
         return DecorOverhangs.closest(world,start,end,cell,support,best,null);
     }
 }

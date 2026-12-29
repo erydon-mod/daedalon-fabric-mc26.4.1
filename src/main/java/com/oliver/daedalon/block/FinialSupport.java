@@ -1,13 +1,13 @@
 package com.oliver.daedalon.block;
 
 import com.google.gson.JsonParser;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +27,7 @@ public final class FinialSupport {
     private static final int ROTATED_BASE_ROWS = 8;
     private static final double AXIS_EPSILON = 1.0e-8;
 
-    public enum Profile implements StringIdentifiable {
+    public enum Profile implements StringRepresentable {
         NONE("none",0,1,0,0,false),
         SLOPE("slope",0,1,0,-1,false),
         SHALLOW_LOWER("shallow_lower",0,1,-.5,-1,false),
@@ -82,23 +82,23 @@ public final class FinialSupport {
 
         public final double start,end,high,low;
         public final boolean coping;
-        public final boolean offset;
+        public final boolean move;
         public final double copingThickness;
         public final Alignment alignment;
         private final String name;
         Profile(String name,double start,double end,double high,double low,boolean coping) {
             this(name,start,end,high,low,coping ? COPING_THICKNESS : 0,false);
         }
-        Profile(String name,double start,double end,double high,double low,boolean coping,boolean offset) {
-            this(name,start,end,high,low,coping ? COPING_THICKNESS : 0,offset);
+        Profile(String name,double start,double end,double high,double low,boolean coping,boolean move) {
+            this(name,start,end,high,low,coping ? COPING_THICKNESS : 0,move);
         }
         Profile(String name,double start,double end,double high,double low,double thickness) {
             this(name,start,end,high,low,thickness,false);
         }
-        Profile(String name,double start,double end,double high,double low,double thickness,boolean offset) {
+        Profile(String name,double start,double end,double high,double low,double thickness,boolean move) {
             this.name=name; this.start=start; this.end=end; this.high=high; this.low=low; this.coping=thickness>0;
             this.copingThickness=thickness;
-            this.alignment=Alignment.AXIS; this.offset=offset;
+            this.alignment=Alignment.AXIS; this.move=move;
         }
         Profile(String name,Alignment alignment) {
             this(name,alignment,true);
@@ -108,7 +108,7 @@ public final class FinialSupport {
         }
         Profile(String name,Alignment alignment,double thickness) {
             this.name=name; this.start=0; this.end=1; this.high=0; this.low=0; this.coping=thickness>0;
-            this.copingThickness=thickness; this.alignment=alignment; this.offset=false;
+            this.copingThickness=thickness; this.alignment=alignment; this.move=false;
         }
         private static final java.util.Map<String,Profile> BY_NAME=byName();
         private static java.util.Map<String,Profile> byName() {
@@ -116,7 +116,7 @@ public final class FinialSupport {
             for(Profile value:values()) result.put(value.name,value);
             return java.util.Map.copyOf(result);
         }
-        @Override public String asString() { return name; }
+        @Override public String getSerializedName() { return name; }
         public double gradient() { return (high-low)/(end-start); }
         public double height(double x) { return high-(x-start)*gradient(); }
         public static Profile find(String surface,boolean coping) {
@@ -132,7 +132,7 @@ public final class FinialSupport {
         }
     }
 
-    public enum Alignment implements StringIdentifiable {
+    public enum Alignment implements StringRepresentable {
         AXIS("axis",0,0,0),
         DIAGONAL("diagonal",-Math.PI/4,-.25,-.25),
         SHALLOW_BROAD_RIGHT("shallow_broad_right",-Math.atan(2),-.2,-.1),
@@ -144,11 +144,11 @@ public final class FinialSupport {
         SHALLOW_NARROW_THIN_RIGHT("shallow_narrow_thin_right",-Math.atan(2),-.45,-.1),
         SHALLOW_NARROW_THIN_LEFT("shallow_narrow_thin_left",Math.atan(2),-.45,.1);
         private final String name;
-        public final double yaw,offsetX,offsetZ;
-        Alignment(String name,double yaw,double offsetX,double offsetZ) {
-            this.name=name; this.yaw=yaw; this.offsetX=offsetX; this.offsetZ=offsetZ;
+        public final double yaw,getX,getZ;
+        Alignment(String name,double yaw,double getX,double getZ) {
+            this.name=name; this.yaw=yaw; this.getX=getX; this.getZ=getZ;
         }
-        @Override public String asString() { return name; }
+        @Override public String getSerializedName() { return name; }
         public static Alignment find(String name) {
             for(Alignment value:values()) if(value.name.equals(name)) return value;
             return AXIS;
@@ -172,9 +172,9 @@ public final class FinialSupport {
     private static final java.util.Map<Key,Fit> FITS=new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<Key,VoxelShape> SHAPES=new java.util.concurrent.ConcurrentHashMap<>();
     private static Key key(BlockState state,FixedDecorBlock.Style style) {
-        Profile profile=state.get(FinialBlock.SUPPORT);
-        return new Key(style,state.get(TwoSizeDecorBlock.SIZE),profile,
-                profile==Profile.NONE || profile==Profile.HALF_HEIGHT ? Direction.EAST : state.get(FinialBlock.FACING));
+        Profile profile=state.getValue(FinialBlock.SUPPORT);
+        return new Key(style,state.getValue(TwoSizeDecorBlock.SIZE),profile,
+                profile==Profile.NONE || profile==Profile.HALF_HEIGHT ? Direction.EAST : state.getValue(FinialBlock.FACING));
     }
     public static Fit fit(BlockState state,FixedDecorBlock.Style style) {
         return FITS.computeIfAbsent(key(state,style),FinialSupport::createFit);
@@ -194,11 +194,11 @@ public final class FinialSupport {
         double nativeX=(profile.start+profile.end)*.5;
         if(profile.end-profile.start<1) nativeX+=profile.gradient()*thickness/normalLength;
         double nativeZ=.5;
-        if(alignment!=Alignment.AXIS) { nativeX=.5+alignment.offsetX; nativeZ=.5+alignment.offsetZ; }
+        if(alignment!=Alignment.AXIS) { nativeX=.5+alignment.getX; nativeZ=.5+alignment.getZ; }
         double x=.5+(nativeX-.5)*cos-(nativeZ-.5)*sin;
         double z=.5+(nativeX-.5)*sin+(nativeZ-.5)*cos;
-        if(profile.offset) {
-            x-=facing.getOffsetX(); z-=facing.getOffsetZ();
+        if(profile.move) {
+            x-=facing.getStepX(); z-=facing.getStepZ();
         }
         // Evaluate the same authored top plane at the chosen horizontal anchor.
         double planeY=profile.height(nativeX)+thickness*normalLength-(profile.coping ? 1 : 0);
@@ -228,14 +228,14 @@ public final class FinialSupport {
         VoxelShape result = MeshVoxelShapes.pose(mesh, turns, bodyScale, bodyScale, bodyScale,
                 fit.centreX(), fit.bodyY(), fit.centreZ());
         if (fit.mounted()) {
-            for (Box box : fittedBaseBoxes(fit)) {
-                result = VoxelShapes.combine(result, VoxelShapes.cuboid(box), BooleanBiFunction.OR);
+            for (AABB box : fittedBaseBoxes(fit)) {
+                result = Shapes.joinUnoptimized(result, Shapes.create(box), BooleanOp.OR);
             }
         }
         return result;
     }
 
-    private static List<Box> fittedBaseBoxes(Fit fit) {
+    private static List<AABB> fittedBaseBoxes(Fit fit) {
         double half = fit.baseWidth() * .5;
         double c = Math.cos(fit.yaw());
         double s = Math.sin(fit.yaw());
@@ -243,12 +243,12 @@ public final class FinialSupport {
             return slopeBaseBoxes(fit, half);
         }
         if (Math.abs(c * s) < AXIS_EPSILON) {
-            return List.of(new Box(fit.centreX() - half, fit.planeY(), fit.centreZ() - half,
+            return List.of(new AABB(fit.centreX() - half, fit.planeY(), fit.centreZ() - half,
                     fit.centreX() + half, fit.bodyY(), fit.centreZ() + half));
         }
 
         // Rotated supports have a flat underside. One continuous strip covers each row of their convex footprint.
-        List<Box> boxes = new ArrayList<>(ROTATED_BASE_ROWS);
+        List<AABB> boxes = new ArrayList<>(ROTATED_BASE_ROWS);
         double reach = (Math.abs(c) + Math.abs(s)) * half;
         double step = 2 * reach / ROTATED_BASE_ROWS;
         double padding = (Math.abs(c) + Math.abs(s)) * step * .5;
@@ -263,16 +263,16 @@ public final class FinialSupport {
                 first = Math.min(first, x);
                 last = x;
             }
-            if (last >= first) boxes.add(new Box(
+            if (last >= first) boxes.add(new AABB(
                     fit.centreX() - reach + first * step, fit.planeY(), fit.centreZ() - reach + z * step,
                     fit.centreX() - reach + (last + 1) * step, fit.bodyY(), fit.centreZ() - reach + (z + 1) * step));
         }
         return boxes;
     }
 
-    private static List<Box> slopeBaseBoxes(Fit fit, double half) {
+    private static List<AABB> slopeBaseBoxes(Fit fit, double half) {
         // Sloped supports run along one world axis. Use each strip's downhill edge to keep contact with its plane.
-        List<Box> boxes = new ArrayList<>(SLOPE_SLICES);
+        List<AABB> boxes = new ArrayList<>(SLOPE_SLICES);
         boolean alongX = Math.abs(fit.gradientX()) > AXIS_EPSILON;
         double gradient = alongX ? fit.gradientX() : fit.gradientZ();
         double step = 2 * half / SLOPE_SLICES;
@@ -280,7 +280,7 @@ public final class FinialSupport {
             double start = -half + i * step;
             double end = -half + (i + 1) * step;
             double bottom = fit.planeY() + gradient * (gradient < 0 ? end : start);
-            boxes.add(new Box(
+            boxes.add(new AABB(
                     fit.centreX() + (alongX ? start : -half), bottom, fit.centreZ() + (alongX ? -half : start),
                     fit.centreX() + (alongX ? end : half), fit.bodyY(), fit.centreZ() + (alongX ? half : end)));
         }

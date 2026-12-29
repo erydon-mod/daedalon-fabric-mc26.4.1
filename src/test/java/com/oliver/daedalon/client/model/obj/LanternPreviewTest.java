@@ -2,7 +2,7 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.LanternBlock;
 import com.oliver.daedalon.block.LanternPlacement;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -10,12 +10,12 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LanternPreviewTest {
     @Test void offNeverSelectsAFlameAndLitPreviewKeysStayDistinct() {
         for(var mount:LanternBlock.Mount.values()) {
-            assertEquals(java.util.List.of(mount.asString()),LanternMeshParts.bodyComponents(mount,false));
-            assertEquals(java.util.List.of(mount.asString(),mount.asString()+"_flame"),LanternMeshParts.bodyComponents(mount,true));
+            assertEquals(java.util.List.of(mount.getSerializedName()),LanternMeshParts.bodyComponents(mount,false));
+            assertEquals(java.util.List.of(mount.getSerializedName(),mount.getSerializedName()+"_flame"),LanternMeshParts.bodyComponents(mount,true));
             for(String material:new String[]{"stone","lead","bronze","glass"})
-                assertEquals(mount.asString(),LanternMeshParts.componentKey(mount.asString()+"_"+material));
-            assertEquals(mount.asString()+"_flame",LanternMeshParts.componentKey(mount.asString()+"_flame"));
-            assertEquals(mount.asString()+"_flame",LanternMeshParts.componentKey(mount.asString()+"_flame_front"));
+                assertEquals(mount.getSerializedName(),LanternMeshParts.componentKey(mount.getSerializedName()+"_"+material));
+            assertEquals(mount.getSerializedName()+"_flame",LanternMeshParts.componentKey(mount.getSerializedName()+"_flame"));
+            assertEquals(mount.getSerializedName()+"_flame",LanternMeshParts.componentKey(mount.getSerializedName()+"_flame_front"));
             var off=new LanternPreview(mount,LanternBlock.Size.SMALL,Direction.NORTH,2,true,false);
             var on=new LanternPreview(mount,LanternBlock.Size.SMALL,Direction.NORTH,2,true,true);
             assertNotEquals(off,on);
@@ -25,7 +25,7 @@ final class LanternPreviewTest {
     }
     @Test void mountSizeFacingAndCanopyRemainDistinctButIrrelevantChainsDoNot() {
         for (var mount : LanternBlock.Mount.values()) for (var size : LanternBlock.Size.values())
-            for (var facing : Direction.Type.HORIZONTAL) {
+            for (var facing : Direction.Plane.HORIZONTAL) {
                 var preview = new LanternPreview(mount, size, facing, 3, true, true);
                 assertEquals(mount, preview.mount());
                 assertEquals(size, preview.size());

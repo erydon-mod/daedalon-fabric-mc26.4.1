@@ -1,6 +1,6 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 
 public final class SpartanStatueBlock extends StatueBlock {
     /* Centre of the two-foot footprint in the fitted three-block source mesh. */
@@ -16,8 +16,8 @@ public final class SpartanStatueBlock extends StatueBlock {
             "statue_spartan_promachos"
     );
 
-    public SpartanStatueBlock(Settings settings) {
-        super(settings, PROFILE);
+    public SpartanStatueBlock(Properties properties) {
+        super(properties, PROFILE);
     }
 
     public static int rotationStepsFromEast(Direction facing) {

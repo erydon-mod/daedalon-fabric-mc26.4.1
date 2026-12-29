@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.glaux.model;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -51,15 +51,15 @@ final class GlauxHeadNormalsTest {
         VertexConsumer consumer = (VertexConsumer)Proxy.newProxyInstance(VertexConsumer.class.getClassLoader(),
                 new Class<?>[]{VertexConsumer.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
-                        case "vertex", "texture", "normal" -> {
-                            if (method.getName().equals("vertex")) Arrays.fill(corner, Float.NaN);
-                            int offset = method.getName().equals("vertex") ? 0 : method.getName().equals("normal") ? 3 : 6;
-                            for (Object arg : args) corner[offset++] = ((Number)arg).floatValue();
-                            // In 1.21.1 vertex() begins a new corner. The normal is the last emitted attribute.
-                            if (method.getName().equals("normal")) for (float f : corner) vertices.add(f);
+                        case "addVertex", "setUv", "setNormal" -> {
+                            if (method.getName().equals("addVertex")) Arrays.fill(corner, Float.NaN);
+                            int move = method.getName().equals("addVertex") ? 0 : method.getName().equals("setNormal") ? 3 : 6;
+                            for (Object arg : args) corner[move++] = ((Number)arg).floatValue();
+                            // addVertex() begins a new corner. The normal is the last emitted attribute.
+                            if (method.getName().equals("setNormal")) for (float f : corner) vertices.add(f);
                         }
-                        case "light" -> assertEquals(0xf000f0, args[0]);
-                        case "overlay", "color" -> { }
+                        case "setLight" -> assertEquals(0xf000f0, args[0]);
+                        case "setOverlay", "setColor" -> { }
                         default -> fail(method.getName());
                     }
                     return proxy;

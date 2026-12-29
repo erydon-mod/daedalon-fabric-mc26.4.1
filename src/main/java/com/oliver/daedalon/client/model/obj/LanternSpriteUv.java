@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
 
 /** Keep finite metal sprites inside their own bilinear sampling footprint. */
 final class LanternSpriteUv {

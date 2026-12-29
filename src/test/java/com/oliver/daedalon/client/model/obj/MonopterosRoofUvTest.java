@@ -1,9 +1,9 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.google.gson.JsonParser;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -26,7 +26,7 @@ final class MonopterosRoofUvTest {
         var resources = packaged ? MeshTestResources.packaged() : MeshTestResources.reference();
         var layout = WorldTexturePhase.detailedSurface();
         for (int diameter : List.of(4, 6, 8)) {
-            var id = Identifier.of("daedalon", "models/mesh/monopteros_" + diameter + "m.json");
+            var id = Identifier.fromNamespaceAndPath("daedalon", "models/mesh/monopteros_" + diameter + "m.json");
             var definition = ObjMeshDefinition.load(resources, id);
             assertEquals(ObjMeshDefinition.UvProjection.MONOPTEROS_ROOF, definition.uvProjection());
             var mesh = ObjMeshParser.parse(resources, definition);
@@ -97,11 +97,11 @@ final class MonopterosRoofUvTest {
 
     private static ObjMeshDefinition legacyDefinition(ResourceManager resources, Identifier id) throws Exception {
         var source = resources.getResource(id).orElseThrow();
-        try (var reader = source.getReader()) {
+        try (var reader = source.openAsReader()) {
             var json = JsonParser.parseReader(reader).getAsJsonObject();
             json.addProperty("uv_projection", "axis_stabilized_box");
             var bytes = json.toString().getBytes(StandardCharsets.UTF_8);
-            var resource = new Resource(source.getPack(), () -> new ByteArrayInputStream(bytes));
+            var resource = new Resource(source.source(), () -> new ByteArrayInputStream(bytes));
             var manager = (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(),
                     new Class<?>[]{ResourceManager.class}, (proxy, method, args) -> {
                         assertEquals("getResource", method.getName());

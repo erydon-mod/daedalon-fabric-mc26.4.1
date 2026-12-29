@@ -1,12 +1,13 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.FriezeBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.BlockView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
 
 import java.util.Map;
 import java.util.Objects;
@@ -36,21 +37,21 @@ final class FriezeMeshParts {
         return Objects.requireNonNull(parts.get(key),"Missing frieze component: "+key);
     }
 
-    void emit(BlockView world, BlockPos pos, BlockState state, RenderContext context) {
+    void emit(BlockGetter world, BlockPos pos, BlockState state, QuadEmitter context) {
         state = FriezeBlock.geometryState(world, pos, state);
-        int join=state.get(FriezeBlock.JOIN).ordinal();
-        Direction facing=state.get(FriezeBlock.FACING);
-        int offset=state.get(FriezeBlock.PATTERN);
-        int mainPhase=style.section(pos,facing,offset);
-        int returnPhase=join==0 ? mainPhase : style.section(pos,FriezeBlock.secondaryFacing(state),offset);
+        int join=state.getValue(FriezeBlock.JOIN).ordinal();
+        Direction facing=state.getValue(FriezeBlock.FACING);
+        int relative=state.getValue(FriezeBlock.PATTERN);
+        int mainPhase=style.section(pos,facing,relative);
+        int returnPhase=join==0 ? mainPhase : style.section(pos,FriezeBlock.secondaryFacing(state),relative);
         context.pushTransform(FriezeWorldTransform.forBlock(FriezeBlock.rotationSteps(facing),pos));
         try {
             boolean first = FriezeBlock.showsArm(state, 0);
             boolean second = FriezeBlock.showsArm(state, 1);
-            if (first) primary[join][mainPhase].outputTo(context.getEmitter());
-            if (second && join != 0) secondary[join][returnPhase].outputTo(context.getEmitter());
-            if (first && !FriezeBlock.connected(world,pos,state,0)) firstCap[join][mainPhase].outputTo(context.getEmitter());
-            if (second && !FriezeBlock.connected(world,pos,state,1)) secondCap[join][returnPhase].outputTo(context.getEmitter());
+            if (first) primary[join][mainPhase].outputTo(context);
+            if (second && join != 0) secondary[join][returnPhase].outputTo(context);
+            if (first && !FriezeBlock.connected(world,pos,state,0)) firstCap[join][mainPhase].outputTo(context);
+            if (second && !FriezeBlock.connected(world,pos,state,1)) secondCap[join][returnPhase].outputTo(context);
         } finally { context.popTransform(); }
     }
 

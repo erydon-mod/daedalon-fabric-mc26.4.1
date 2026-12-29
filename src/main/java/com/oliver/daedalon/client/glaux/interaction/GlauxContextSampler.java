@@ -9,15 +9,15 @@ import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourcePackProfile;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.resources.Identifier;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +30,7 @@ import java.util.Set;
 
 /** Observations only: loaded on this client does not imply server/public support. */
 final class GlauxContextSampler {
-    private static final Identifier MARKER = Identifier.of("erydon", "erydon_collection_pack.json");
+    private static final Identifier MARKER = Identifier.fromNamespaceAndPath("erydon", "erydon_collection_pack.json");
     private final Map<String,String> mods;
     private final String minecraft;
     private volatile List<GlauxDialogueService.Pack> packs = List.of();
@@ -41,33 +41,33 @@ final class GlauxContextSampler {
         FabricLoader.getInstance().getAllMods().forEach(container -> observed.put(
                 container.getMetadata().getId(), container.getMetadata().getVersion().getFriendlyString()));
         mods = Map.copyOf(observed);
-        minecraft = SharedConstants.getGameVersion().getName();
+        minecraft = SharedConstants.getCurrentVersion().name();
     }
 
     void registerReload() {
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return Identifier.of("daedalon", "glaux_context"); }
-            @Override public void reload(ResourceManager manager) {
-                MinecraftClient.getInstance().execute(() -> {
-                    scanPacks(MinecraftClient.getInstance());
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+            @Override public Identifier getFabricId() { return Identifier.fromNamespaceAndPath("daedalon", "glaux_context"); }
+            @Override public void onResourceManagerReload(ResourceManager manager) {
+                Minecraft.getInstance().execute(() -> {
+                    scanPacks(Minecraft.getInstance());
                     GlauxInteraction.invalidateLayout();
                 });
             }
         });
     }
 
-    void scanPacks(MinecraftClient client) {
-        if (client.getResourcePackManager() == null) { packsKnown = false; return; }
+    void scanPacks(Minecraft client) {
+        if (client.getResourcePackRepository() == null) { packsKnown = false; return; }
         List<GlauxDialogueService.Pack> observed = new ArrayList<>();
-        Set<String> enabled = Set.copyOf(client.getResourcePackManager().getEnabledIds());
+        Set<String> enabled = Set.copyOf(client.getResourcePackRepository().getSelectedIds());
         boolean complete = true;
         int expectedFamily = FamilyReleaseCompatibility.currentGeneration("daedalon");
-        for (ResourcePackProfile profile : client.getResourcePackManager().getProfiles()) {
-            try (ResourcePack pack = profile.createResourcePack()) {
+        for (Pack profile : client.getResourcePackRepository().getAvailablePacks()) {
+            try (var opened = profile.open(); PackResources pack = opened.findFirst().orElseThrow()) {
                 // openRoot lets us read a marker even when the compatibility wrapper
                 // has intentionally disabled that pack's actual render resources.
-                InputSupplier<InputStream> supplier = pack.openRoot("assets", "erydon", "erydon_collection_pack.json");
-                if (supplier == null) supplier = pack.open(ResourceType.CLIENT_RESOURCES, MARKER);
+                IoSupplier<InputStream> supplier = pack.getRootResource("assets", "erydon", "erydon_collection_pack.json");
+                if (supplier == null) supplier = pack.getResource(PackType.CLIENT_RESOURCES, MARKER);
                 if (supplier == null) continue;
                 try (InputStream input = supplier.get()) {
                     byte[] bytes = input.readNBytes(8193);
@@ -92,14 +92,14 @@ final class GlauxContextSampler {
         packsKnown = complete;
     }
 
-    GlauxDialogueService.Context sample(MinecraftClient client) {
+    GlauxDialogueService.Context sample(Minecraft client) {
         GlauxDialogueService.HeldItem held = new GlauxDialogueService.HeldItem(false, false, "", "", "", "");
         if (client.player != null) {
-            ItemStack stack = client.player.getMainHandStack();
+            ItemStack stack = client.player.getMainHandItem();
             if (stack.isEmpty()) held = new GlauxDialogueService.HeldItem(true, true, "", "", "", "");
             else {
-                Identifier id = Registries.ITEM.getId(stack.getItem());
-                held = new GlauxDialogueService.HeldItem(true, false, id.toString(), stack.getName().getString(), id.getNamespace(), family(id.getPath()));
+                Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                held = new GlauxDialogueService.HeldItem(true, false, id.toString(), stack.getHoverName().getString(), id.getNamespace(), family(id.getPath()));
             }
         }
         return new GlauxDialogueService.Context(minecraft, "fabric", mods, true, packs, packsKnown, held);

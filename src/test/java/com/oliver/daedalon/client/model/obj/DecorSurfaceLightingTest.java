@@ -1,12 +1,10 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.LightType;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.LightLayer;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -21,14 +19,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class DecorSurfaceLightingTest {
-    private static final BlockPos ORIGIN = new BlockPos(-33, -17, -32);
+    private static int pack(int block, int sky) { return (block << 4) | (sky << 20); }
+
+    private static final BlockPos ZERO = new BlockPos(-33, -17, -32);
 
     @Test
     void interpolatesBlockAndSkyLightIndependentlyAroundNegativeWorldPosition() {
-        var lighting = new DecorSurfaceLighting(gradientView(new HashSet<>()), ORIGIN);
+        var lighting = new DecorSurfaceLighting(gradientView(new HashSet<>()), ZERO);
 
-        assertEquals(LightmapTextureManager.pack(8, 3), lighting.lightAt(1.0F, 1.5F, -1.0F));
-        assertEquals(LightmapTextureManager.pack(7, 7), lighting.lightAt(0.75F, 1.0F, 0.75F));
+        assertEquals(pack(8, 3), lighting.lightAt(1.0F, 1.5F, -1.0F));
+        assertEquals(pack(7, 7), lighting.lightAt(0.75F, 1.0F, 0.75F));
 
         int fractional = lighting.lightAt(0.625F, 0.75F, 0.5F);
         assertEquals(104, fractional & 0xFFFF, "Block light must retain 6.5 light levels");
@@ -37,20 +37,20 @@ final class DecorSurfaceLightingTest {
 
     @Test
     void samplesTallAndWideGeometryAcrossAnOwnerSectionBoundary() {
-        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightType.BLOCK
-                ? pos.getY() - ORIGIN.getY() : 7 + pos.getX() - ORIGIN.getX(), ORIGIN);
+        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightLayer.BLOCK
+                ? pos.getY() - ZERO.getY() : 7 + pos.getX() - ZERO.getX(), ZERO);
 
-        assertEquals(LightmapTextureManager.pack(6, 11), lighting.lightAt(4.5F, 6.5F, -3.5F));
-        assertEquals(LightmapTextureManager.pack(5, 3), lighting.lightAt(-3.5F, 5.5F, 4.5F));
+        assertEquals(pack(6, 11), lighting.lightAt(4.5F, 6.5F, -3.5F));
+        assertEquals(pack(5, 3), lighting.lightAt(-3.5F, 5.5F, 4.5F));
     }
 
     @Test
     void constantLightMatchesInterpolationEverywhereInsideTheBounds() {
-        Box bounds = new Box(-.4, 1.14, -.4, 1.4, 2.12, 1.4);
-        var uniform = new DecorSurfaceLighting((type, pos) -> type == LightType.BLOCK ? 4 : 15, ORIGIN);
-        var gradient = new DecorSurfaceLighting(gradientView(new HashSet<>()), ORIGIN);
+        AABB bounds = new AABB(-.4, 1.14, -.4, 1.4, 2.12, 1.4);
+        var uniform = new DecorSurfaceLighting((type, pos) -> type == LightLayer.BLOCK ? 4 : 15, ZERO);
+        var gradient = new DecorSurfaceLighting(gradientView(new HashSet<>()), ZERO);
 
-        assertEquals(LightmapTextureManager.pack(4, 15), uniform.uniformLight(bounds));
+        assertEquals(pack(4, 15), uniform.uniformLight(bounds));
         assertEquals(uniform.lightAt(-.4F, 1.89F, .6F), uniform.uniformLight(bounds));
         assertEquals(-1, gradient.uniformLight(bounds));
     }
@@ -58,7 +58,7 @@ final class DecorSurfaceLightingTest {
     @Test
     void readsEachChannelOncePerCellAcrossRepeatedVertices() {
         Set<LightQuery> queries = new HashSet<>();
-        var lighting = new DecorSurfaceLighting(gradientView(queries), ORIGIN);
+        var lighting = new DecorSurfaceLighting(gradientView(queries), ZERO);
 
         lighting.lightAt(0.75F, 0.75F, 0.75F);
         lighting.lightAt(1.25F, 1.25F, 1.25F);
@@ -67,40 +67,40 @@ final class DecorSurfaceLightingTest {
 
     @Test
     void appliesLocalLightToEachVertexAndKeepsHigherAuthoredChannels() {
-        var lighting = new DecorSurfaceLighting(gradientView(new HashSet<>()), ORIGIN);
-        int[] light = {LightmapTextureManager.pack(5, 0), 0, 0, LightmapTextureManager.pack(0, 10)};
+        var lighting = new DecorSurfaceLighting(gradientView(new HashSet<>()), ZERO);
+        int[] light = {pack(5, 0), 0, 0, pack(0, 10)};
 
         assertTrue(lighting.transform(quad(light, false)));
         assertArrayEquals(new int[]{
-                LightmapTextureManager.pack(5, 7), LightmapTextureManager.pack(4, 7),
-                LightmapTextureManager.pack(6, 7), LightmapTextureManager.pack(8, 10)
+                pack(5, 7), pack(4, 7),
+                pack(6, 7), pack(8, 10)
         }, light);
     }
 
     @Test
     void continuousShaftJoinKeepsOneBlockLightSampleDespiteDifferentOwnerBrightness() {
-        ToIntBiFunction<LightType, BlockPos> light = (type, pos) -> type == LightType.SKY ? 6
-                : pos.getY() == ORIGIN.getY() ? 12 : 4;
-        var lower = new DecorSurfaceLighting(light, ORIGIN);
-        var upper = new DecorSurfaceLighting(light, ORIGIN.up());
+        ToIntBiFunction<LightLayer, BlockPos> light = (type, pos) -> type == LightLayer.SKY ? 6
+                : pos.getY() == ZERO.getY() ? 12 : 4;
+        var lower = new DecorSurfaceLighting(light, ZERO);
+        var upper = new DecorSurfaceLighting(light, ZERO.above());
         int lowerTop = lower.lightAt(.5f, 1, .5f);
         int upperBottom = upper.lightAt(.5f, 0, .5f);
-        assertEquals(LightmapTextureManager.pack(8, 6), lowerTop);
+        assertEquals(pack(8, 6), lowerTop);
         assertEquals(lowerTop, upperBottom);
 
         int tag = ShaderTerrainNormalBridge.markSampledBlockLightObjQuad(ShaderTerrainNormalBridge.encodeObjTag(3));
         assertEquals(3, ShaderTerrainNormalBridge.decodeObjMaterialTag(tag));
-        assertEquals(LightmapTextureManager.pack(8, 11), afterNativeShade(tag, lowerTop, LightmapTextureManager.pack(12, 11)));
-        assertEquals(LightmapTextureManager.pack(8, 14), afterNativeShade(tag, upperBottom, LightmapTextureManager.pack(4, 14)));
+        assertEquals(pack(8, 11), afterNativeShade(tag, lowerTop, pack(12, 11)));
+        assertEquals(pack(8, 14), afterNativeShade(tag, upperBottom, pack(4, 14)));
     }
 
     @Test
     void metalFigureRetainsLightFalloffAboveABrightBaseAndNativeSky() {
-        ToIntBiFunction<LightType, BlockPos> torch = (type, pos) -> type == LightType.SKY ? 6
-                : 14 - (pos.getY() - ORIGIN.getY());
-        int owner = LightmapTextureManager.pack(14, 11);
+        ToIntBiFunction<LightLayer, BlockPos> torch = (type, pos) -> type == LightLayer.SKY ? 6
+                : 14 - (pos.getY() - ZERO.getY());
+        int owner = pack(14, 11);
         for (boolean preserve : new boolean[]{false, true}) {
-            var lighting = new DecorSurfaceLighting(torch, ORIGIN, preserve);
+            var lighting = new DecorSurfaceLighting(torch, ZERO, preserve);
             int[] light = new int[4];
             var figure = quad(light, false, ShaderTerrainNormalBridge.encodeObjTag(3),
                     new float[]{.5f, 1.5f, 2.5f, 2.5f});
@@ -112,9 +112,9 @@ final class DecorSurfaceLightingTest {
             // Both Indigo and Sodium take maxBrightness before returning from shadeQuad.
             Arrays.setAll(light, i -> DecorSurfaceLighting.brighter(light[i], owner));
             DecorSurfaceLighting.restoreBlockChannel(figure);
-            assertArrayEquals(new int[]{owner, LightmapTextureManager.pack(preserve ? 13 : 14, 11),
-                    LightmapTextureManager.pack(preserve ? 12 : 14, 11),
-                    LightmapTextureManager.pack(preserve ? 12 : 14, 11)}, light);
+            assertArrayEquals(new int[]{owner, pack(preserve ? 13 : 14, 11),
+                    pack(preserve ? 12 : 14, 11),
+                    pack(preserve ? 12 : 14, 11)}, light);
         }
     }
 
@@ -123,24 +123,24 @@ final class DecorSurfaceLightingTest {
         int stone = ShaderTerrainNormalBridge.lanternSurfaceTag(3, Direction.UP, false);
         int outside = ShaderTerrainNormalBridge.lanternSurfaceTag(3, Direction.UP, true);
         for (int level : new int[]{10, 15}) {
-            var lighting = new DecorSurfaceLighting((type, pos) -> type == LightType.SKY ? 6
-                    : level - pos.getManhattanDistance(ORIGIN), ORIGIN, level);
+            var lighting = new DecorSurfaceLighting((type, pos) -> type == LightLayer.SKY ? 6
+                    : level - pos.distManhattan(ZERO), ZERO, level);
             int[] light = new int[4];
             var shell = quad(light, false, outside, new float[]{0, .25f, -.75f, 1.25f});
             assertTrue(lighting.transform(shell));
             assertTrue(ShaderTerrainNormalBridge.preservesBlockLight(shell.tag()));
             assertEquals(3, ShaderTerrainNormalBridge.decodeObjMaterialTag(shell.tag()));
             for (int value : light) {
-                assertEquals(LightmapTextureManager.pack(0, 6), value);
-                assertEquals(LightmapTextureManager.pack(0, 11),
-                        afterNativeShade(shell.tag(), value, LightmapTextureManager.pack(level, 11)));
+                assertEquals(pack(0, 6), value);
+                assertEquals(pack(0, 11),
+                        afterNativeShade(shell.tag(), value, pack(level, 11)));
             }
             for (int tag : new int[]{stone, ShaderTerrainNormalBridge.encodeGlazingObjTag(1)}) {
                 int[] inner = new int[4];
                 var face = quad(inner, false, tag);
                 assertTrue(lighting.transform(face));
                 assertEquals(tag, face.tag());
-                assertEquals(LightmapTextureManager.pack(level, 6), inner[2]);
+                assertEquals(pack(level, 6), inner[2]);
             }
         }
     }
@@ -148,19 +148,19 @@ final class DecorSurfaceLightingTest {
     @Test
     void lanternReconstructsNearbyTorchFalloffAndReusesBoundedSamples() {
         int tag = ShaderTerrainNormalBridge.lanternSurfaceTag(3, Direction.SOUTH, true);
-        BlockPos torch = ORIGIN.east(2);
+        BlockPos torch = ZERO.east(2);
         for (int level : new int[]{10, 15}) {
             Set<LightQuery> queries = new HashSet<>();
             var lighting = new DecorSurfaceLighting((type, pos) -> {
-                assertTrue(queries.add(new LightQuery(type, pos.toImmutable())));
-                return type == LightType.SKY ? 6 : Math.max(level - pos.getManhattanDistance(ORIGIN),
-                        14 - pos.getManhattanDistance(torch));
-            }, ORIGIN, level);
+                assertTrue(queries.add(new LightQuery(type, pos.immutable())));
+                return type == LightLayer.SKY ? 6 : Math.max(level - pos.distManhattan(ZERO),
+                        14 - pos.distManhattan(torch));
+            }, ZERO, level);
             for (int pass = 0; pass < 2; pass++) {
                 int[] light = new int[4];
                 assertTrue(lighting.transform(quad(light, false, tag, new float[]{.5f, .5f, .25f, .5f})));
-                assertArrayEquals(new int[]{LightmapTextureManager.pack(10, 6), LightmapTextureManager.pack(11, 6),
-                        LightmapTextureManager.pack(12, 6) - 4, LightmapTextureManager.pack(13, 6)}, light);
+                assertArrayEquals(new int[]{pack(10, 6), pack(11, 6),
+                        pack(12, 6) - 4, pack(13, 6)}, light);
             }
             assertEquals(2 * 5 * 5 * 5, queries.size());
         }
@@ -181,14 +181,14 @@ final class DecorSurfaceLightingTest {
     @Test
     void lanternLeavesExternalOnlyPreviewLightingAlone() {
         for (int level : new int[]{0, 10, 15}) {
-            var lighting = new DecorSurfaceLighting(gradientView(new HashSet<>()), ORIGIN, level);
+            var lighting = new DecorSurfaceLighting(gradientView(new HashSet<>()), ZERO, level);
             int tag = ShaderTerrainNormalBridge.lanternSurfaceTag(3, Direction.EAST, true);
             int[] light = new int[4];
             var face = quad(light, false, tag);
             assertTrue(lighting.transform(face));
             assertFalse(ShaderTerrainNormalBridge.preservesBlockLight(face.tag()));
-            assertArrayEquals(new int[]{LightmapTextureManager.pack(2, 7), LightmapTextureManager.pack(4, 7),
-                    LightmapTextureManager.pack(6, 7), LightmapTextureManager.pack(8, 7)}, light);
+            assertArrayEquals(new int[]{pack(2, 7), pack(4, 7),
+                    pack(6, 7), pack(8, 7)}, light);
         }
     }
 
@@ -196,7 +196,7 @@ final class DecorSurfaceLightingTest {
     void leavesEmissiveLightToTheRenderer() {
         var lighting = new DecorSurfaceLighting((type, pos) -> {
             throw new AssertionError("Emissive geometry should skip world light");
-        }, ORIGIN);
+        }, ZERO);
         int[] light = new int[4];
 
         assertTrue(lighting.transform(quad(light, true)));
@@ -223,11 +223,9 @@ final class DecorSurfaceLightingTest {
     private static MutableQuadView quad(int[] light, boolean emissive, int initialTag, float[] y) {
         int[] tag = {initialTag};
         float[] x = {-1.5F, -0.5F, 0.5F, 1.5F};
-        var material = (RenderMaterial) Proxy.newProxyInstance(RenderMaterial.class.getClassLoader(),
-                new Class<?>[]{RenderMaterial.class}, (proxy, method, args) -> emissive);
         return (MutableQuadView) Proxy.newProxyInstance(MutableQuadView.class.getClassLoader(),
                 new Class<?>[]{MutableQuadView.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "material" -> material;
+                    case "emissive" -> emissive;
                     case "tag" -> {
                         if (args == null) yield tag[0];
                         tag[0] = (int) args[0];
@@ -246,14 +244,14 @@ final class DecorSurfaceLightingTest {
                 });
     }
 
-    private static ToIntBiFunction<LightType, BlockPos> gradientView(Set<LightQuery> queries) {
+    private static ToIntBiFunction<LightLayer, BlockPos> gradientView(Set<LightQuery> queries) {
         return (type, cursor) -> {
-            BlockPos position = cursor.toImmutable();
+            BlockPos position = cursor.immutable();
             assertTrue(queries.add(new LightQuery(type, position)), "Repeated light query at " + position);
 
-            int x = position.getX() - ORIGIN.getX();
-            int y = position.getY() - ORIGIN.getY();
-            int z = position.getZ() - ORIGIN.getZ();
+            int x = position.getX() - ZERO.getX();
+            int y = position.getY() - ZERO.getY();
+            int z = position.getZ() - ZERO.getZ();
             return switch (type) {
                 case BLOCK -> 6 + 2 * x + y;
                 case SKY -> 7 - y + 2 * z;
@@ -261,5 +259,5 @@ final class DecorSurfaceLightingTest {
         };
     }
 
-    private record LightQuery(LightType type, BlockPos position) { }
+    private record LightQuery(LightLayer type, BlockPos position) { }
 }

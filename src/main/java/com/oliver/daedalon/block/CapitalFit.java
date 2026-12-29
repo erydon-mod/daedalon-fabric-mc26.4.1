@@ -1,7 +1,7 @@
 package com.oliver.daedalon.block;
 
 import com.google.gson.JsonParser;
-import net.minecraft.util.math.Box;
+import net.minecraft.world.phys.AABB;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -23,15 +23,15 @@ public final class CapitalFit {
     }
 
     /** The source top stays flush; only rendered geometry extends down into its support. */
-    public static Box bounds(double width, double depth, CapitalOrientation orientation,
+    public static AABB bounds(double width, double depth, CapitalOrientation orientation,
                              CapitalBlock.Size size, float fit) {
         double multiple = size == CapitalBlock.Size.DOUBLE ? 2 : 1;
         double centre = multiple * .5;
         double halfX = (Math.abs(orientation.cosine) * width + Math.abs(orientation.sine) * depth) * multiple * fit * .5;
         double halfZ = (Math.abs(orientation.sine) * width + Math.abs(orientation.cosine) * depth) * multiple * fit * .5;
         // Authored OBJ coordinates and baked float positions differ by a few millionths.
-        return new Box(centre - halfX, multiple * (1 - fit), centre - halfZ,
-                centre + halfX, multiple, centre + halfZ).expand(1e-5);
+        return new AABB(centre - halfX, multiple * (1 - fit), centre - halfZ,
+                centre + halfX, multiple, centre + halfZ).inflate(1e-5);
     }
 
     private static Map<String, float[][]> load() {
@@ -47,7 +47,7 @@ public final class CapitalFit {
                 for (CapitalTransition support : CapitalTransition.values()) for (CapitalBlock.Size size : CapitalBlock.Size.values()) {
                     float scale = support == CapitalTransition.NONE ? 1
                             : support.isPilaster() ? (size == CapitalBlock.Size.STANDARD ? CapitalPilaster.fit(style) : 1)
-                            : values.getAsJsonObject(support.straightProfile().asString()).get(size.asString()).getAsFloat();
+                            : values.getAsJsonObject(support.straightProfile().getSerializedName()).get(size.getSerializedName()).getAsFloat();
                     if (!Float.isFinite(scale) || scale < 1 || scale > MAX_SCALE)
                         throw new IllegalStateException("Invalid measured capital fit: " + style + "/" + support + "/" + size);
                     scales[support.ordinal()][size.ordinal()] = scale;

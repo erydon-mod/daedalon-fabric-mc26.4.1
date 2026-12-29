@@ -1,10 +1,10 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.ArrayList;
-import net.minecraft.util.shape.ArrayVoxelShape;
-import net.minecraft.util.shape.BitSetVoxelSet;
+import net.minecraft.world.phys.shapes.ArrayVoxelShape;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import java.util.List;
 
 /** Fixed shell cells, shared by all finishes; no world scans or mesh work at query time. */
@@ -34,7 +34,7 @@ final class MonopterosGeometry {
     private static VoxelShape shell(MonopterosBlock.Diameter size) {
         int width = size.metres * 8;
         int bands = MonopterosProfile.RADII.length;
-        var occupied = new BitSetVoxelSet(width, bands, width);
+        var occupied = new BitSetDiscreteVoxelShape(width, bands, width);
         double[] horizontal = new double[width + 1], vertical = new double[bands + 1];
         for (int i = 0; i <= width; i++) horizontal[i] = .5 - size.metres * .5 + i / 8.0;
         for (int i = 0; i <= bands; i++) vertical[i] = (double) size.height * i / bands;
@@ -46,14 +46,14 @@ final class MonopterosGeometry {
             double near = Math.hypot(nearX, nearZ), far = Math.hypot(farX, farZ);
             for (int y = 0; y < bands; y++) {
                 double[] radii = MonopterosProfile.RADII[y];
-                if (near <= radii[1] * size.metres && far >= radii[0] * size.metres) occupied.set(x, y, z);
+                if (near <= radii[1] * size.metres && far >= radii[0] * size.metres) occupied.fill(x, y, z);
             }
         }
         return new Shell(occupied, horizontal, vertical);
     }
 
     private static final class Shell extends ArrayVoxelShape {
-        Shell(BitSetVoxelSet cells, double[] horizontal, double[] vertical) { super(cells, horizontal, vertical, horizontal); }
+        Shell(BitSetDiscreteVoxelShape cells, double[] horizontal, double[] vertical) { super(cells, horizontal, vertical, horizontal); }
     }
 
     private MonopterosGeometry() {}

@@ -1,12 +1,13 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.DecorOrientation;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.core.Direction;
 
 /** Eight cached turns of a bench; positions and normals share the same rotation. */
-final class DecorOrientationTransform implements RenderContext.QuadTransform {
+final class DecorOrientationTransform implements QuadTransform {
     private static final DecorOrientationTransform[] CACHE = new DecorOrientationTransform[8];
     static {
         for (int turn = 0; turn < CACHE.length; turn++) CACHE[turn] = new DecorOrientationTransform(turn);
@@ -29,9 +30,9 @@ final class DecorOrientationTransform implements RenderContext.QuadTransform {
         }
         quad.cullFace(null);
         Direction face = quad.nominalFace();
-        if (face != null) quad.nominalFace(Direction.getFacing(
-                DecorOrientation.rotateX(face.getOffsetX(), face.getOffsetZ(), turn), face.getOffsetY(),
-                DecorOrientation.rotateZ(face.getOffsetX(), face.getOffsetZ(), turn)));
+        if (face != null) quad.nominalFace(Direction.getApproximateNearest(
+                DecorOrientation.rotateX(face.getStepX(), face.getStepZ(), turn), face.getStepY(),
+                DecorOrientation.rotateZ(face.getStepX(), face.getStepZ(), turn)));
         return true;
     }
 }

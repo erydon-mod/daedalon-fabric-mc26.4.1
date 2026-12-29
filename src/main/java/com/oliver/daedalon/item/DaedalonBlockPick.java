@@ -15,22 +15,22 @@ import com.oliver.daedalon.block.ObeliskPartBlock;
 import com.oliver.daedalon.block.SizedDecorBlock;
 import com.oliver.daedalon.block.entity.FountainBasinBlockEntity;
 import com.oliver.daedalon.glaux.GlauxBlock;
-import net.minecraft.world.WorldView;
-import net.minecraft.component.type.BlockStateComponent;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.state.property.Properties;
-import net.minecraft.state.property.Property;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.item.component.BlockItemStateProperties;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /** Both pick actions start with the item for the visible object's owner. */
@@ -40,53 +40,53 @@ public final class DaedalonBlockPick {
     private DaedalonBlockPick() {}
 
     public static boolean owns(BlockState state) {
-        return Registries.BLOCK.getId(state.getBlock()).getNamespace().equals("daedalon");
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("daedalon");
     }
 
-    public static ItemStack pick(WorldView world, BlockPos hit, BlockState hitState, boolean properties) {
+    public static ItemStack pick(LevelReader world, BlockPos hit, BlockState hitState, boolean properties) {
         BlockPos pos = owner(world, hit, hitState);
         if (pos == null) return ItemStack.EMPTY;
         BlockState state = world.getBlockState(pos);
         ItemStack stack = new ItemStack(state.getBlock());
         if (stack.isEmpty() || !properties) return stack;
 
-        BlockStateComponent values = BlockStateComponent.DEFAULT;
+        BlockItemStateProperties values = BlockItemStateProperties.EMPTY;
         for (Property<?> property : state.getProperties()) {
-            if (property != Properties.DOUBLE_BLOCK_HALF) values = values.with(property, state);
+            if (property != BlockStateProperties.DOUBLE_BLOCK_HALF) values = values.with(property, state);
         }
-        if (!values.isEmpty()) stack.set(DataComponentTypes.BLOCK_STATE, values);
+        if (!values.isEmpty()) stack.set(DataComponents.BLOCK_STATE, values);
         if (state.getBlock() instanceof FountainBasinBlock && world.getBlockEntity(pos) instanceof FountainBasinBlockEntity basin) {
-            basin.setStackNbt(stack, world.getRegistryManager());
+            stack.set(DataComponents.BLOCK_ENTITY_DATA, net.minecraft.world.item.component.TypedEntityData.of(basin.getType(), basin.saveCustomOnly(world.registryAccess())));
         }
-        if (!values.isEmpty() || stack.contains(DataComponentTypes.BLOCK_ENTITY_DATA)) {
-            NbtComponent.set(DataComponentTypes.CUSTOM_DATA, stack, tag -> tag.putBoolean(COPIED, true));
+        if (!values.isEmpty() || stack.has(DataComponents.BLOCK_ENTITY_DATA)) {
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean(COPIED, true));
         }
         return stack;
     }
 
-    private static @Nullable BlockPos owner(BlockView world, BlockPos hit, BlockState state) {
+    private static @Nullable BlockPos owner(BlockGetter world, BlockPos hit, BlockState state) {
         Block block = state.getBlock();
         if (block instanceof CapitalPartBlock) return CapitalPartBlock.resolveAnchorPos(world, hit, state);
         if (block instanceof MonopterosPartBlock) return MonopterosPartBlock.resolveAnchorPos(world, hit, state);
         if (block instanceof FountainBasinPartBlock) return FountainBasinPartBlock.resolveAnchorPos(world, hit, state);
         if (block instanceof ObeliskPartBlock) return ObeliskPartBlock.resolveAnchorPos(world, hit, state);
         if (block instanceof LanternChainBlock || block instanceof LanternPartBlock) return LanternPlacement.resolveOwner(world, hit);
-        if (block instanceof GlauxBlock && state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
-            BlockState lower = world.getBlockState(hit.down());
-            return lower.isOf(block) && lower.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER ? hit.down() : null;
+        if (block instanceof GlauxBlock && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
+            BlockState lower = world.getBlockState(hit.below());
+            return lower.is(block) && lower.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER ? hit.below() : null;
         }
         return hit;
     }
 
-    private static <T extends Comparable<T>> BlockState readProperty(BlockStateComponent values, BlockState state, Property<T> property) {
-        if (property == Properties.DOUBLE_BLOCK_HALF) return state;
-        T value = values.getValue(property);
-        return value == null ? state : state.with(property, value);
+    private static <T extends Comparable<T>> BlockState readProperty(BlockItemStateProperties values, BlockState state, Property<T> property) {
+        if (property == BlockStateProperties.DOUBLE_BLOCK_HALF) return state;
+        T value = values.get(property);
+        return value == null ? state : state.setValue(property, value);
     }
 
     public static boolean copied(ItemStack stack) {
-        var data = stack.get(DataComponentTypes.CUSTOM_DATA);
-        return data != null && data.copyNbt().getBoolean(COPIED);
+        var data = stack.get(DataComponents.CUSTOM_DATA);
+        return data != null && data.copyTag().getBooleanOr(COPIED, false);
     }
 
     public static boolean requiresFootprintPlacement(ItemStack stack) {
@@ -98,11 +98,11 @@ public final class DaedalonBlockPick {
     }
 
     /** Check the copied footprint before vanilla writes the anchor or any of its helper blocks. */
-    public static @Nullable BlockState placement(Block block, ItemPlacementContext context, @Nullable BlockState ordinary) {
-        World world = context.getWorld();
-        BlockPos pos = context.getBlockPos();
-        BlockState state = ordinary == null ? block.getDefaultState() : ordinary;
-        var values = context.getStack().get(DataComponentTypes.BLOCK_STATE);
+    public static @Nullable BlockState placement(Block block, BlockPlaceContext context, @Nullable BlockState ordinary) {
+        Level world = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        BlockState state = ordinary == null ? block.defaultBlockState() : ordinary;
+        var values = context.getItemInHand().get(DataComponents.BLOCK_STATE);
         if (values != null) {
             for (Property<?> property : state.getProperties()) state = readProperty(values, state, property);
         }
@@ -112,9 +112,9 @@ public final class DaedalonBlockPick {
         else if (block instanceof MonopterosBlock) fits = MonopterosBlock.canOccupy(world, pos, state);
         else if (block instanceof SizedDecorBlock) fits = SizedDecorBlock.canChangeSize(world, pos, state);
         else if (block instanceof FountainBasinBlock) {
-            var data = context.getStack().get(DataComponentTypes.BLOCK_ENTITY_DATA);
+            var data = context.getItemInHand().get(DataComponents.BLOCK_ENTITY_DATA);
             FountainBasinBlockEntity basin = new FountainBasinBlockEntity(pos, state);
-            if (data != null) basin.readNbt(data.copyNbt(), world.getRegistryManager());
+            if (data != null) data.loadInto(basin, world.registryAccess());
             fits = FountainBasinBlock.canOccupyAssembly(world, pos, state, basin.plinthState(), basin.bowlCount());
         } else fits = ordinary != null;
         return fits ? state : null;

@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -17,16 +17,16 @@ final class CapitalTransitionUvTransformTest {
                     BlockPos anchor = new BlockPos(n, n + 1, -n);
                     float[] actual = new float[2], reference = new float[2];
                     var transform = CapitalTransitionUvTransform.forCell(anchor, x, y, z);
-                    assertSame(transform, CapitalTransitionUvTransform.forCell(anchor.add(6, 6, 6), x, y, z));
+                    assertSame(transform, CapitalTransitionUvTransform.forCell(anchor.offset(6, 6, 6), x, y, z));
                     transform.transform(quad(x + .17F, y + .23F, z + .31F, face, actual));
-                    CapitalTransitionUvTransform.forCell(anchor.add(x, y, z), 0, 0, 0)
+                    CapitalTransitionUvTransform.forCell(anchor.offset(x, y, z), 0, 0, 0)
                             .transform(quad(.17F, .23F, .31F, face, reference));
                     assertArrayEquals(reference, actual, 1e-6F,
                             "Overhang phase must equal a normal block at the physical owner cell");
                     assertTrue(actual[0] >= 0 && actual[0] <= 6 && actual[1] >= 0 && actual[1] <= 6);
                 }
-        assertThrows(IllegalArgumentException.class, () -> CapitalTransitionUvTransform.forCell(BlockPos.ORIGIN, 0, -4, 0));
-        assertThrows(IllegalArgumentException.class, () -> CapitalTransitionUvTransform.forCell(BlockPos.ORIGIN, 6, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> CapitalTransitionUvTransform.forCell(BlockPos.ZERO, 0, -4, 0));
+        assertThrows(IllegalArgumentException.class, () -> CapitalTransitionUvTransform.forCell(BlockPos.ZERO, 6, 0, 0));
     }
 
     @Test void downwardOverlapMeetsTheOwnerCellAtOneContinuousTexturePhase() {
@@ -46,7 +46,7 @@ final class CapitalTransitionUvTransformTest {
                 float px = x + 0.17F, py = 0.11F, pz = z + 0.23F;
                 float[] uv = new float[2];
                 var transform = CapitalTransitionUvTransform.forCell(anchor, x, z);
-                assertSame(transform, CapitalTransitionUvTransform.forCell(anchor.add(6, 6, 6), x, z));
+                assertSame(transform, CapitalTransitionUvTransform.forCell(anchor.offset(6, 6, 6), x, z));
                 transform.transform(quad(px, py, pz, face, uv));
                 int wx = anchor.getX() + x, wz = anchor.getZ() + z;
                 int tileU = switch (face) { case NORTH -> -wx - 1; case EAST -> -wz - 1;
@@ -64,7 +64,7 @@ final class CapitalTransitionUvTransformTest {
     @Test void materialBakingKeepsOneTilePerBlockAndVerticalUvsPointUpCorrectly() {
         for (int cell = 0; cell < 2; cell++) {
             float[] a = new float[2], b = new float[2];
-            var transform = CapitalTransitionUvTransform.forCell(BlockPos.ORIGIN, cell, 0);
+            var transform = CapitalTransitionUvTransform.forCell(BlockPos.ZERO, cell, 0);
             transform.transform(quad(cell + 0.2F, 0.05F, 0.2F, Direction.SOUTH, a));
             transform.transform(quad(cell + 0.45F, 0.15F, 0.2F, Direction.SOUTH, b));
             var layout = WorldTexturePhase.blockSurface();
@@ -82,7 +82,7 @@ final class CapitalTransitionUvTransformTest {
             assertSamePhase(a, b);
             if (face.getAxis().isHorizontal()) {
                 CapitalTransitionUvTransform.forCell(anchor, 0, 0).transform(quad(0.3F, 0, 0.3F, face, a));
-                CapitalTransitionUvTransform.forCell(anchor.down(), 0, 0).transform(quad(0.3F, 1, 0.3F, face, b));
+                CapitalTransitionUvTransform.forCell(anchor.below(), 0, 0).transform(quad(0.3F, 1, 0.3F, face, b));
                 assertSamePhase(a, b);
             }
         }

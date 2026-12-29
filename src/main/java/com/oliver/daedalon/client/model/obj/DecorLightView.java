@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
 /** Optional access to the full lighting snapshot used for overhanging décor. */
 public interface DecorLightView {

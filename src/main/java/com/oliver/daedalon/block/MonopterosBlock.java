@@ -1,95 +1,96 @@
 package com.oliver.daedalon.block;
 
 import com.oliver.daedalon.registry.ModBlocks;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.piston.PistonBehavior;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 
 /** A static hollow roof. Interaction cells are changed only on placement, resize or removal. */
 public final class MonopterosBlock extends Block {
-    public static final EnumProperty<Diameter> DIAMETER=EnumProperty.of("diameter",Diameter.class);
-    public MonopterosBlock(Settings settings) {
-        super(settings.pistonBehavior(PistonBehavior.BLOCK).noBlockBreakParticles());
-        setDefaultState(getStateManager().getDefaultState().with(DIAMETER,Diameter.SIX));
+    public static final EnumProperty<Diameter> DIAMETER=EnumProperty.create("diameter",Diameter.class);
+    public MonopterosBlock(Properties properties) {
+        super(properties.pushReaction(PushReaction.IMMOVEABLE).noTerrainParticles());
+        registerDefaultState(getStateDefinition().any().setValue(DIAMETER,Diameter.SIX));
         MonopterosGeometry.offsets(Diameter.SIX);
     }
-    @Override protected void appendProperties(StateManager.Builder<Block,BlockState> builder) { builder.add(DIAMETER); }
-    @Override public BlockState getPlacementState(ItemPlacementContext context) {
-        return canOccupy(context.getWorld(),context.getBlockPos(),getDefaultState()) ? getDefaultState() : null;
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(DIAMETER); }
+    @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return canOccupy(context.getLevel(),context.getClickedPos(),defaultBlockState()) ? defaultBlockState() : null;
     }
-    public static boolean canOccupy(WorldAccess world,BlockPos pos,BlockState state) {
-        for (BlockPos offset:MonopterosGeometry.offsets(state.get(DIAMETER))) {
-            BlockPos part=pos.add(offset);
-            if (world.isOutOfHeightLimit(part) || !world.getWorldBorder().contains(part)) return false;
+    public static boolean canOccupy(LevelAccessor world,BlockPos pos,BlockState state) {
+        for (BlockPos move:MonopterosGeometry.offsets(state.getValue(DIAMETER))) {
+            BlockPos part=pos.offset(move);
+            if (world.isOutsideBuildHeight(part) || !world.getWorldBorder().isWithinBounds(part)) return false;
         }
         return true;
     }
-    @Override public void onBlockAdded(BlockState state,World world,BlockPos pos,BlockState oldState,boolean notify) {
-        super.onBlockAdded(state,world,pos,oldState,notify);
-        if (!world.isClient && !oldState.isOf(this)) sync(world,pos,state);
+    @Override public void onPlace(BlockState state,Level world,BlockPos pos,BlockState oldState,boolean notify) {
+        super.onPlace(state,world,pos,oldState,notify);
+        if (!world.isClientSide() && !oldState.is(this)) sync(world,pos,state);
     }
-    @Override public void onStateReplaced(BlockState state,World world,BlockPos pos,BlockState next,boolean moved) {
-        if (!world.isClient) {
-            if (next.isOf(this)) sync(world,pos,next);
+    @Override public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState next = world.getBlockState(pos);
+        if (!world.isClientSide()) {
+            if (next.is(this)) sync(world,pos,next);
             else clear(world,pos);
         }
-        super.onStateReplaced(state,world,pos,next,moved);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
     }
-    private static void sync(World world,BlockPos pos,BlockState state) {
+    private static void sync(Level world,BlockPos pos,BlockState state) {
         if (!canOccupy(world,pos,state)) return;
-        Diameter size=state.get(DIAMETER);
+        Diameter size=state.getValue(DIAMETER);
         // Include legacy cells from the removed ornament. This bounded cleanup only
         // runs on edits, so existing roofs can refresh without ticking or load scans.
-        for (BlockPos offset:BlockPos.iterate(-4,0,-4,4,5,4)) {
-            if (!MonopterosGeometry.part(size,offset.getX(),offset.getY(),offset.getZ()).isEmpty()) continue;
-            BlockPos part=pos.add(offset);
+        for (BlockPos move:BlockPos.betweenClosed(-4,0,-4,4,5,4)) {
+            if (!MonopterosGeometry.part(size,move.getX(),move.getY(),move.getZ()).isEmpty()) continue;
+            BlockPos part=pos.offset(move);
             if (MonopterosPartBlock.isOwnedBy(world.getBlockState(part),part,pos)) world.removeBlock(part,false);
         }
-        for (BlockPos offset:MonopterosGeometry.offsets(size)) {
-            BlockPos part = pos.add(offset);
+        for (BlockPos move:MonopterosGeometry.offsets(size)) {
+            BlockPos part = pos.offset(move);
             BlockState existing = world.getBlockState(part);
-            BlockState updated = ModBlocks.monopterosPart().stateForOffset(offset, size);
+            BlockState updated = ModBlocks.monopterosPart().stateForOffset(move, size);
             if (existing == updated) continue;
             if (MonopterosPartBlock.isOwnedBy(existing, part, pos)) {
-                world.setBlockState(part, updated, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                world.setBlock(part, updated, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             } else if (existing.isAir() || MonopterosPartBlock.isOrphaned(world, part, existing)) {
-                world.setBlockState(part, updated, Block.NOTIFY_ALL);
+                world.setBlock(part, updated, Block.UPDATE_ALL);
             }
         }
     }
-    private static void clear(World world,BlockPos pos) {
-        for (BlockPos offset:BlockPos.iterate(-4,0,-4,4,5,4)) {
-            BlockPos part=pos.add(offset);
+    private static void clear(Level world,BlockPos pos) {
+        for (BlockPos move:BlockPos.betweenClosed(-4,0,-4,4,5,4)) {
+            BlockPos part=pos.offset(move);
             if (MonopterosPartBlock.isOwnedBy(world.getBlockState(part),part,pos)) world.removeBlock(part,false);
         }
     }
-    @Override public VoxelShape getOutlineShape(BlockState state,BlockView world,BlockPos pos,ShapeContext context) {
-        return MonopterosGeometry.part(state.get(DIAMETER),0,0,0);
+    @Override public VoxelShape getShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context) {
+        return MonopterosGeometry.part(state.getValue(DIAMETER),0,0,0);
     }
-    @Override public VoxelShape getCollisionShape(BlockState state,BlockView world,BlockPos pos,ShapeContext context) {
-        return getOutlineShape(state,world,pos,context);
+    @Override public VoxelShape getCollisionShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context) {
+        return getShape(state,world,pos,context);
     }
-    @Override public VoxelShape getCullingShape(BlockState state,BlockView world,BlockPos pos) { return VoxelShapes.empty(); }
-    @Override public boolean hasSidedTransparency(BlockState state) {
+    @Override public VoxelShape getOcclusionShape(BlockState state) { return Shapes.empty(); }
+    @Override public boolean useShapeForLightOcclusion(BlockState state) {
         return MonopterosLightOcclusion.canOcclude(state);
     }
-    public enum Diameter implements StringIdentifiable {
+    public enum Diameter implements StringRepresentable {
         FOUR(4,3),SIX(6,4),EIGHT(8,5);
         public final int metres;
         public final int height;
         Diameter(int metres,int height) { this.metres=metres; this.height=height; }
-        @Override public String asString() { return Integer.toString(metres); }
-        @Override public String toString() { return asString(); }
+        @Override public String getSerializedName() { return Integer.toString(metres); }
+        @Override public String toString() { return getSerializedName(); }
     }
 }

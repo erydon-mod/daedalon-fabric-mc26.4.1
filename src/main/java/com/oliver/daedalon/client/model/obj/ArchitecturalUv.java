@@ -2,7 +2,7 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.FriezeBlock;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import org.joml.Vector3d;
 
 import java.util.Arrays;

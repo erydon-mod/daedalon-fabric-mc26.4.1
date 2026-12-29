@@ -1,55 +1,55 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.util.ItemActionResult;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.Hand;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import net.minecraft.util.function.BooleanBiFunction;
+import net.minecraft.world.phys.shapes.BooleanOp;
 
 /** A circular-shaft capital with standard and two-block-wide placement. */
 public class CapitalBlock extends Block {
-    public static final EnumProperty<CapitalOrientation> ORIENTATION = EnumProperty.of(
+    public static final EnumProperty<CapitalOrientation> ORIENTATION = EnumProperty.create(
             "capital_orientation", CapitalOrientation.class,
             CapitalOrientation.STRAIGHT, CapitalOrientation.DIAGONAL);
-    public static final EnumProperty<CapitalOrientation> IONIC_ORIENTATION = EnumProperty.of(
+    public static final EnumProperty<CapitalOrientation> IONIC_ORIENTATION = EnumProperty.create(
             "capital_orientation", CapitalOrientation.class);
-    public static final EnumProperty<Size> SIZE = EnumProperty.of("size", Size.class);
-    public static final EnumProperty<CapitalTransition> SUPPORT = EnumProperty.of("capital_support", CapitalTransition.class);
+    public static final EnumProperty<Size> SIZE = EnumProperty.create("size", Size.class);
+    public static final EnumProperty<CapitalTransition> SUPPORT = EnumProperty.create("capital_support", CapitalTransition.class);
     private final Style style;
 
-    protected CapitalBlock(Settings settings, Style style) {
-        super(settings);
+    protected CapitalBlock(Properties properties, Style style) {
+        super(properties);
         this.style = style;
-        setDefaultState(getStateManager().getDefaultState()
-                .with(orientationProperty(), CapitalOrientation.STRAIGHT)
-                .with(SIZE, Size.STANDARD).with(SUPPORT, CapitalTransition.NONE));
+        registerDefaultState(getStateDefinition().any()
+                .setValue(orientationProperty(), CapitalOrientation.STRAIGHT)
+                .setValue(SIZE, Size.STANDARD).setValue(SUPPORT, CapitalTransition.NONE));
     }
 
-    public static CapitalBlock create(Settings settings, Style style) {
-        return style == Style.GREEK_IONIC ? new Ionic(settings) : new CapitalBlock(settings, style);
+    public static CapitalBlock create(Properties properties, Style style) {
+        return style == Style.GREEK_IONIC ? new Ionic(properties) : new CapitalBlock(properties, style);
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(ORIENTATION, SIZE, SUPPORT);
     }
 
@@ -58,49 +58,49 @@ public class CapitalBlock extends Block {
     }
 
     public CapitalOrientation orientation(BlockState state) {
-        return state.get(orientationProperty());
+        return state.getValue(orientationProperty());
     }
 
     @Override
-    public BlockState rotate(BlockState state, BlockRotation rotation) {
+    public BlockState rotate(BlockState state, Rotation rotation) {
         int degrees = switch (rotation) {
             case CLOCKWISE_90 -> 90;
             case CLOCKWISE_180 -> 180;
             case COUNTERCLOCKWISE_90 -> -90;
             default -> 0;
         };
-        Direction facing = state.get(SUPPORT).pilasterFacing();
-        if (facing != null) state = state.with(SUPPORT, CapitalTransition.pilaster(rotation.rotate(facing)));
-        return state.with(orientationProperty(), orientation(state).turn(degrees, style == Style.GREEK_IONIC));
+        Direction facing = state.getValue(SUPPORT).pilasterFacing();
+        if (facing != null) state = state.setValue(SUPPORT, CapitalTransition.pilaster(rotation.rotate(facing)));
+        return state.setValue(orientationProperty(), orientation(state).turn(degrees, style == Style.GREEK_IONIC));
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        Direction facing = state.get(SUPPORT).pilasterFacing();
-        if (facing != null) state = state.with(SUPPORT, CapitalTransition.pilaster(mirror.apply(facing)));
-        if (mirror == BlockMirror.NONE) return state;
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        Direction facing = state.getValue(SUPPORT).pilasterFacing();
+        if (facing != null) state = state.setValue(SUPPORT, CapitalTransition.pilaster(mirror.mirror(facing)));
+        if (mirror == Mirror.NONE) return state;
         CapitalOrientation orientation = orientation(state);
-        int reflectedAngle = (mirror == BlockMirror.LEFT_RIGHT ? 180 : 0) - orientation.degrees;
-        return state.with(orientationProperty(),
+        int reflectedAngle = (mirror == Mirror.LEFT_RIGHT ? 180 : 0) - orientation.degrees;
+        return state.setValue(orientationProperty(),
                 orientation.turn(reflectedAngle - orientation.degrees, style == Style.GREEK_IONIC));
     }
 
     // State properties are declared during Block construction, before instance fields exist.
     private static final class Ionic extends CapitalBlock {
-        private Ionic(Settings settings) { super(settings, Style.GREEK_IONIC); }
+        private Ionic(Properties properties) { super(properties, Style.GREEK_IONIC); }
 
         @Override
-        protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
             builder.add(IONIC_ORIENTATION, SIZE, SUPPORT);
         }
     }
 
     @Override
-    public VoxelShape getOutlineShape(
+    public VoxelShape getShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
         return shapeForCell(state, 0, 0, 0);
     }
@@ -108,135 +108,137 @@ public class CapitalBlock extends Block {
     @Override
     public VoxelShape getCollisionShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
         return shapeForCell(state, 0, 0, 0);
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     public Style style() {
         return style;
     }
 
-    public enum Size implements StringIdentifiable {
+    public enum Size implements StringRepresentable {
         STANDARD("standard"), DOUBLE("double");
         private final String id;
         Size(String id) { this.id = id; }
-        @Override public String asString() { return id; }
+        @Override public String getSerializedName() { return id; }
     }
 
     public VoxelShape shapeForCell(BlockState state, int x, int y, int z) {
-        return style.shape(orientation(state), geometrySupport(state), state.get(SIZE), x, y, z);
+        return style.shape(orientation(state), geometrySupport(state), state.getValue(SIZE), x, y, z);
     }
 
     public static CapitalTransition geometrySupport(BlockState state) {
-        var s = state.get(SUPPORT);
-        return s.isPilaster() && state.get(SIZE) != Size.STANDARD ? CapitalTransition.NONE : s;
+        var s = state.getValue(SUPPORT);
+        return s.isPilaster() && state.getValue(SIZE) != Size.STANDARD ? CapitalTransition.NONE : s;
     }
 
     public float fitScale(BlockState state) {
-        return CapitalFit.scale(style.styleId(), geometrySupport(state), state.get(SIZE));
+        return CapitalFit.scale(style.styleId(), geometrySupport(state), state.getValue(SIZE));
     }
 
     /** Full render envelope, independently of the cells reserved for placement and collision. */
-    public Box renderedBounds(BlockState state) {
-        return style.renderBounds[orientation(state).ordinal()][geometrySupport(state).ordinal()][state.get(SIZE).ordinal()];
+    public AABB renderedBounds(BlockState state) {
+        return style.renderBounds[orientation(state).ordinal()][geometrySupport(state).ordinal()][state.getValue(SIZE).ordinal()];
     }
 
-    @Override public BlockState getPlacementState(ItemPlacementContext context) {
-        Size size = CapitalSupportPlacement.isLargeColumnTop(context.getWorld(), context.getBlockPos())
-                || context.getPlayer() != null && context.getPlayer().isSneaking()
+    @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
+        Size size = CapitalSupportPlacement.isLargeColumnTop(context.getLevel(), context.getClickedPos())
+                || context.getPlayer() != null && context.getPlayer().isShiftKeyDown()
                 ? Size.DOUBLE : Size.STANDARD;
-        BlockState state = getDefaultState().with(SIZE, size);
+        BlockState state = defaultBlockState().setValue(SIZE, size);
         if (style == Style.GREEK_IONIC && context.getPlayer() != null) {
             // The authored front points south.
-            int degrees = (int) context.getHorizontalPlayerFacing().getOpposite().asRotation();
-            state = state.with(IONIC_ORIENTATION, CapitalOrientation.STRAIGHT.turn(degrees, true));
+            int degrees = (int) context.getHorizontalDirection().getOpposite().toYRot();
+            state = state.setValue(IONIC_ORIENTATION, CapitalOrientation.STRAIGHT.turn(degrees, true));
         }
-        state = CapitalSupportPlacement.fitted(state, context.getWorld(), context.getBlockPos());
-        return size == Size.STANDARD || canOccupy(context.getWorld(), context.getBlockPos()) ? state : null;
+        state = CapitalSupportPlacement.fitted(state, context.getLevel(), context.getClickedPos());
+        return size == Size.STANDARD || canOccupy(context.getLevel(), context.getClickedPos()) ? state : null;
     }
 
-    @Override public BlockState getStateForNeighborUpdate(BlockState state, Direction direction, BlockState neighbour,
-            WorldAccess world, BlockPos pos, BlockPos neighbourPos) {
+    @Override public BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader world,
+                net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction direction,
+                BlockPos neighbourPos, BlockState neighbour, net.minecraft.util.RandomSource random) {
         return direction == Direction.DOWN ? CapitalSupportPlacement.fitted(state, world, pos) : state;
     }
 
     /** Placement, commands and helper support changes all use the same bounded refresh. */
-    public static void refreshSupport(WorldAccess world, BlockPos pos, BlockState state) {
-        if (world instanceof World level && !level.isClient && state.getBlock() instanceof CapitalBlock) {
+    public static void refreshSupport(LevelAccessor world, BlockPos pos, BlockState state) {
+        if (world instanceof Level level && !level.isClientSide() && state.getBlock() instanceof CapitalBlock) {
             BlockState fitted = CapitalSupportPlacement.fitted(state, world, pos);
-            if (fitted != state) world.setBlockState(pos, fitted, Block.NOTIFY_ALL);
+            if (fitted != state) world.setBlock(pos, fitted, Block.UPDATE_ALL);
         }
     }
 
-    public static boolean canOccupy(WorldAccess world, BlockPos anchor) {
+    public static boolean canOccupy(LevelAccessor world, BlockPos anchor) {
         for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) {
             if (x == 0 && y == 0 && z == 0) continue;
-            BlockPos pos = anchor.add(x, y, z);
-            if (world.isOutOfHeightLimit(pos) || !world.getWorldBorder().contains(pos)) return false;
+            BlockPos pos = anchor.offset(x, y, z);
+            if (world.isOutsideBuildHeight(pos) || !world.getWorldBorder().isWithinBounds(pos)) return false;
         }
         return true;
     }
 
-    public boolean canChangeSize(WorldAccess world,BlockPos anchor,BlockState updatedState) {
-        return updatedState.get(SIZE)!=Size.DOUBLE || canOccupy(world,anchor);
+    public boolean canChangeSize(LevelAccessor world,BlockPos anchor,BlockState updatedState) {
+        return updatedState.getValue(SIZE)!=Size.DOUBLE || canOccupy(world,anchor);
     }
 
-    private static void sync(World world, BlockPos anchor, BlockState state) {
+    private static void sync(Level world, BlockPos anchor, BlockState state) {
         for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) {
             if (x == 0 && y == 0 && z == 0) continue;
-            BlockPos pos = anchor.add(x, y, z);
+            BlockPos pos = anchor.offset(x, y, z);
             BlockState existing = world.getBlockState(pos);
-            if (state.get(SIZE) == Size.DOUBLE) {
-                if (existing.isAir()) world.setBlockState(pos, com.oliver.daedalon.registry.ModBlocks.capitalPart()
-                        .stateForOffset(x, y, z), Block.NOTIFY_ALL);
+            if (state.getValue(SIZE) == Size.DOUBLE) {
+                if (existing.isAir()) world.setBlock(pos, com.oliver.daedalon.registry.ModBlocks.capitalPart()
+                        .stateForOffset(x, y, z), Block.UPDATE_ALL);
             } else if (CapitalPartBlock.isOwnedBy(existing, pos, anchor)) {
                 world.removeBlock(pos, false);
             }
         }
     }
 
-    @Override public void onBlockAdded(BlockState state, World world, BlockPos pos, BlockState oldState, boolean notify) {
-        super.onBlockAdded(state, world, pos, oldState, notify);
+    @Override public void onPlace(BlockState state, Level world, BlockPos pos, BlockState oldState, boolean notify) {
+        super.onPlace(state, world, pos, oldState, notify);
         refreshSupport(world, pos, state);
-        if (!world.isClient && state.get(SIZE) == Size.DOUBLE && canOccupy(world, pos)) sync(world, pos, state);
+        if (!world.isClientSide() && state.getValue(SIZE) == Size.DOUBLE && canOccupy(world, pos)) sync(world, pos, state);
     }
 
-    @Override public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState next, boolean moved) {
-        if (!world.isClient && next.isOf(this) && next.get(SIZE) == Size.DOUBLE
-                && state.get(SIZE) != Size.DOUBLE && !canOccupy(world, pos)) {
+    @Override public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState next = world.getBlockState(pos);
+        if (!world.isClientSide() && next.is(this) && next.getValue(SIZE) == Size.DOUBLE
+                && state.getValue(SIZE) != Size.DOUBLE && !canOccupy(world, pos)) {
             // Direct edits at build limits cannot reserve cells outside the world.
-            world.setBlockState(pos, state, Block.NOTIFY_ALL);
-        } else if (!world.isClient && (!next.isOf(this) || next.get(SIZE) != state.get(SIZE))) {
-            sync(world, pos, next.isOf(this) ? next : state.with(SIZE, Size.STANDARD));
+            world.setBlock(pos, state, Block.UPDATE_ALL);
+        } else if (!world.isClientSide() && (!next.is(this) || next.getValue(SIZE) != state.getValue(SIZE))) {
+            sync(world, pos, next.is(this) ? next : state.setValue(SIZE, Size.STANDARD));
         }
-        super.onStateReplaced(state, world, pos, next, moved);
-        if (!world.isClient && next.isOf(this) && world.getBlockState(pos) == next) refreshSupport(world, pos, next);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
+        if (!world.isClientSide() && next.is(this) && world.getBlockState(pos) == next) refreshSupport(world, pos, next);
     }
 
-    @Override public ItemActionResult onUseWithItem(net.minecraft.item.ItemStack usedStack, BlockState state, World world, BlockPos pos,
-                                        PlayerEntity player, Hand hand, BlockHitResult hit) {
-        if (!player.isSneaking() || !player.getStackInHand(hand).isEmpty()) return ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        Size next = state.get(SIZE) == Size.STANDARD ? Size.DOUBLE : Size.STANDARD;
+    @Override public InteractionResult useItemOn(net.minecraft.world.item.ItemStack usedStack, BlockState state, Level world, BlockPos pos,
+                                        Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!player.isShiftKeyDown() || !player.getItemInHand(hand).isEmpty()) return InteractionResult.TRY_WITH_EMPTY_HAND;
+        Size next = state.getValue(SIZE) == Size.STANDARD ? Size.DOUBLE : Size.STANDARD;
         if (next == Size.DOUBLE && !canOccupy(world, pos)) {
-            return ItemActionResult.FAIL;
+            return InteractionResult.FAIL;
         }
-        if (!world.isClient) {
-            world.setBlockState(pos, CapitalSupportPlacement.fitted(state.with(SIZE, next), world, pos), Block.NOTIFY_ALL);
+        if (!world.isClientSide()) {
+            world.setBlock(pos, CapitalSupportPlacement.fitted(state.setValue(SIZE, next), world, pos), Block.UPDATE_ALL);
         }
-        return ItemActionResult.success(world.isClient);
+        return InteractionResult.SUCCESS;
     }
 
     public enum Style {
@@ -254,24 +256,24 @@ public class CapitalBlock extends Block {
         private final int sizes = Size.values().length;
         private final AtomicReferenceArray<VoxelShape> shapes =
                 new AtomicReferenceArray<>(CapitalOrientation.values().length * supports * sizes);
-        private final Box[][][] renderBounds;
+        private final AABB[][][] renderBounds;
 
         Style(String styleId, String displayName, double width, double depth) {
             this.styleId = styleId;
             this.displayName = displayName;
             this.resourceStem = "capital_" + styleId;
-            this.renderBounds = new Box[CapitalOrientation.values().length][CapitalTransition.values().length][Size.values().length];
+            this.renderBounds = new AABB[CapitalOrientation.values().length][CapitalTransition.values().length][Size.values().length];
             for (CapitalOrientation orientation : CapitalOrientation.values()) {
                 for (CapitalTransition transition : CapitalTransition.values()) {
                     for (Size size : Size.values()) {
                         var profile = transition == CapitalTransition.NONE || transition.isPilaster() ? null : transition.profile(size);
-                        Box bounds = CapitalFit.bounds(width, depth, orientation, size, CapitalFit.scale(styleId, transition, size));
+                        AABB bounds = CapitalFit.bounds(width, depth, orientation, size, CapitalFit.scale(styleId, transition, size));
                         if (transition.isPilaster() && size == Size.STANDARD)
-                            bounds = CapitalPilaster.placed(bounds.union(new Box(0,0,0,1,CapitalPilaster.SEAT,1)),
+                            bounds = CapitalPilaster.placed(bounds.minmax(new AABB(0,0,0,1,CapitalPilaster.SEAT,1)),
                                     transition.pilasterFacing(),0);
                         if (profile != null) {
                             double multiple = size == Size.DOUBLE ? 2 : 1;
-                            bounds = bounds.union(new Box(profile.minX() * multiple, 0, profile.minZ() * multiple,
+                            bounds = bounds.minmax(new AABB(profile.minX() * multiple, 0, profile.minZ() * multiple,
                                     profile.maxX() * multiple, CapitalTransition.HEIGHT * multiple, profile.maxZ() * multiple));
                         }
                         renderBounds[orientation.ordinal()][transition.ordinal()][size.ordinal()] = bounds;
@@ -311,12 +313,12 @@ public class CapitalBlock extends Block {
                     scale, heightScale, scale, top * .5, top - heightScale, top * .5);
             if (half) {
                 var d = support.pilasterFacing();
-                var clip = CapitalPilaster.placed(body.getBoundingBox(),d,CapitalPilaster.SEAT);
-                body = VoxelShapes.combine(body.offset(-.5*d.getOffsetX(),0,-.5*d.getOffsetZ()),
-                        VoxelShapes.cuboid(clip),BooleanBiFunction.AND);
+                var clip = CapitalPilaster.placed(body.bounds(),d,CapitalPilaster.SEAT);
+                body = Shapes.joinUnoptimized(body.move(-.5*d.getStepX(),0,-.5*d.getStepZ()),
+                        Shapes.create(clip),BooleanOp.AND);
             }
-            return support == CapitalTransition.NONE ? body : VoxelShapes.combine(
-                    body, CapitalCollarShapes.shape(support, size), BooleanBiFunction.OR);
+            return support == CapitalTransition.NONE ? body : Shapes.joinUnoptimized(
+                    body, CapitalCollarShapes.shape(support, size), BooleanOp.OR);
         }
     }
 }

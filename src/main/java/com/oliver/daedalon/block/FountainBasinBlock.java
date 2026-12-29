@@ -2,49 +2,49 @@ package com.oliver.daedalon.block;
 
 import com.oliver.daedalon.block.entity.FountainBasinBlockEntity;
 import com.oliver.daedalon.registry.ModBlocks;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockEntityProvider;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.Waterloggable;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.block.piston.PistonBehavior;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.fluid.Fluid;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.ItemActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 
 import java.util.List;
 
 /** A scalable, hollow fountain basin with bucket-controlled, contained water. */
-public final class FountainBasinBlock extends Block implements Waterloggable, BlockEntityProvider {
-    public static final EnumProperty<Size> SIZE = EnumProperty.of("size", Size.class);
-    public static final BooleanProperty RAISED_BASE = BooleanProperty.of("raised_base");
-    public static final BooleanProperty WATERLOGGED = Properties.WATERLOGGED;
+public final class FountainBasinBlock extends Block implements SimpleWaterloggedBlock, EntityBlock {
+    public static final EnumProperty<Size> SIZE = EnumProperty.create("size", Size.class);
+    public static final BooleanProperty RAISED_BASE = BooleanProperty.create("raised_base");
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
     public static final float MEDIUM_MODEL_SCALE = 4.0F;
     public static final float LARGE_MODEL_SCALE = 5.0F;
     public static final float NORMALIZED_MODEL_HEIGHT = 0.26585404F;
@@ -63,86 +63,81 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
 
     private final Style style;
 
-    public FountainBasinBlock(Settings settings, Style style) {
-        super(settings.dynamicBounds().pistonBehavior(PistonBehavior.BLOCK));
+    public FountainBasinBlock(Properties properties, Style style) {
+        super(properties.dynamicShape().pushReaction(PushReaction.IMMOVEABLE));
         FountainBasinGeometry.initialize();
         this.style = style;
-        setDefaultState(getStateManager().getDefaultState()
-                .with(SIZE, Size.MEDIUM)
-                .with(RAISED_BASE, false)
-                .with(WATERLOGGED, false));
+        registerDefaultState(getStateDefinition().any()
+                .setValue(SIZE, Size.MEDIUM)
+                .setValue(RAISED_BASE, false)
+                .setValue(WATERLOGGED, false));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE, RAISED_BASE, WATERLOGGED);
     }
 
-    @Override
-    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-        super.appendTooltip(stack, context, tooltip, type);
-        tooltip.add(Text.translatable("tooltip.daedalon.fountain.raised_base").formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("tooltip.daedalon.fountain.raised_base_water").formatted(Formatting.GRAY));
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag type) {
+        tooltip.accept(Component.translatable("tooltip.daedalon.fountain.raised_base").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.daedalon.fountain.raised_base_water").withStyle(ChatFormatting.GRAY));
     }
 
     @Override
-    public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new FountainBasinBlockEntity(pos, state);
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
-        BlockState placement = getDefaultState().with(
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        BlockState placement = defaultBlockState().setValue(
                 WATERLOGGED,
-                context.getWorld().getFluidState(context.getBlockPos()).getFluid() == Fluids.WATER
+                context.getLevel().getFluidState(context.getClickedPos()).getType() == Fluids.WATER
         );
-        return canOccupyParts(context.getWorld(), context.getBlockPos(), placement)
+        return canOccupyParts(context.getLevel(), context.getClickedPos(), placement)
                 ? placement
                 : null;
     }
 
     @Override
-    public void onBlockAdded(BlockState state,
-                             World world,
+    public void onPlace(BlockState state,
+                             Level world,
                              BlockPos pos,
                              BlockState oldState,
                              boolean notify) {
-        super.onBlockAdded(state, world, pos, oldState, notify);
-        if (!world.isClient && !oldState.isOf(this)) {
+        super.onPlace(state, world, pos, oldState, notify);
+        if (!world.isClientSide() && !oldState.is(this)) {
             syncParts(world, pos, state);
         }
     }
 
     @Override
-    public ItemActionResult onUseWithItem(net.minecraft.item.ItemStack usedStack, BlockState state,
-                              World world,
+    public InteractionResult useItemOn(net.minecraft.world.item.ItemStack usedStack, BlockState state,
+                              Level world,
                               BlockPos pos,
-                              PlayerEntity player,
-                              Hand hand,
+                              Player player,
+                              InteractionHand hand,
                               BlockHitResult hit) {
-        if (hand != Hand.MAIN_HAND
-                || !player.shouldCancelInteraction()
-                || !player.getStackInHand(hand).isEmpty()) {
-            return ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (hand != InteractionHand.MAIN_HAND
+                || !player.isSecondaryUseActive()
+                || !player.getItemInHand(hand).isEmpty()) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         FountainBasinBlockEntity basin = blockEntity(world, pos);
         if (basin == null || !basin.hasPlinth()) {
-            return ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
-        if (!world.isClient) {
+        if (!world.isClientSide()) {
             basin.removeTopPlinthUse();
         }
-        return ItemActionResult.success(world.isClient);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public void onStateReplaced(BlockState state,
-                                World world,
-                                BlockPos pos,
-                                BlockState newState,
-                                boolean moved) {
-        if (!world.isClient) {
-            if (newState.isOf(this)) {
+    public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState newState = world.getBlockState(pos);
+        if (!world.isClientSide()) {
+            if (newState.is(this)) {
                 // Any state edit also repairs prototype basins placed before the
                 // per-cell interaction parts were introduced.
                 syncParts(world, pos, newState);
@@ -150,30 +145,30 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
                 removeOwnedParts(world, pos);
             }
         }
-        super.onStateReplaced(state, world, pos, newState, moved);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
     }
 
     @Override
-    public boolean canFillWithFluid(PlayerEntity player, BlockView world, BlockPos pos, BlockState state, Fluid fluid) {
-        BlockState filledState = state.with(WATERLOGGED, true);
-        return !state.get(WATERLOGGED)
-                && fluid == Fluids.WATER
+    public boolean canPlaceLiquid(net.minecraft.world.entity.LivingEntity player, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
+        BlockState filledState = state.setValue(WATERLOGGED, true);
+        return !state.getValue(WATERLOGGED)
+                && fluid.getType() == Fluids.WATER
                 && prepareStateChange(world, pos, filledState);
     }
 
     @Override
-    public boolean tryFillWithFluid(WorldAccess world,
+    public boolean placeLiquid(LevelAccessor world,
                                     BlockPos pos,
                                     BlockState state,
                                     FluidState fluidState) {
-        BlockState filledState = state.with(WATERLOGGED, true);
-        if (state.get(WATERLOGGED)
-                || fluidState.getFluid() != Fluids.WATER
+        BlockState filledState = state.setValue(WATERLOGGED, true);
+        if (state.getValue(WATERLOGGED)
+                || fluidState.getType() != Fluids.WATER
                 || !prepareStateChange(world, pos, filledState)) {
             return false;
         }
-        if (!world.isClient()) {
-            return world.setBlockState(pos, filledState, Block.NOTIFY_ALL);
+        if (!world.isClientSide()) {
+            return world.setBlock(pos, filledState, Block.UPDATE_ALL);
         }
         // Upper bowl water stays contained. Raised-base edge helpers schedule
         // their native water ticks when the controller state synchronizes.
@@ -181,49 +176,49 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
     }
 
     @Override
-    public VoxelShape getOutlineShape(BlockState state,
-                                      BlockView world,
+    public VoxelShape getShape(BlockState state,
+                                      BlockGetter world,
                                       BlockPos pos,
-                                      ShapeContext context) {
+                                      CollisionContext context) {
         return outlinePartShape(world, pos, state, 0, 0, 0);
     }
 
     @Override
-    public VoxelShape getRaycastShape(BlockState state, BlockView world, BlockPos pos) {
+    public VoxelShape getInteractionShape(BlockState state, BlockGetter world, BlockPos pos) {
         return outlinePartShape(world, pos, state, 0, 0, 0);
     }
 
     @Override
     public VoxelShape getCollisionShape(BlockState state,
-                                        BlockView world,
+                                        BlockGetter world,
                                         BlockPos pos,
-                                        ShapeContext context) {
+                                        CollisionContext context) {
         FountainBasinBlockEntity basin = blockEntity(world, pos);
         return basin == null || !basin.hasPlinth()
-                ? FountainBasinGeometry.collisionPartShape(style, state.get(SIZE), state.get(RAISED_BASE), 0, 0, 0)
+                ? FountainBasinGeometry.collisionPartShape(style, state.getValue(SIZE), state.getValue(RAISED_BASE), 0, 0, 0)
                 : basin.collisionPartShape(state, 0, 0, 0);
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     // This hollow decor is non-occluding. Never ask its block entity for a
     // dynamic outline from the asynchronous lighting/chunk-generation path.
     @Override
-    public int getOpacity(BlockState state, BlockView world, BlockPos pos) {
+    public int getLightDampening(BlockState state) {
         return 0;
     }
 
     @Override
-    public boolean isTransparent(BlockState state, BlockView world, BlockPos pos) {
+    public boolean propagatesSkylightDown(BlockState state) {
         return true;
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     public Style style() {
@@ -231,11 +226,11 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
     }
 
     public static float baseRise(BlockState state) {
-        return state.get(RAISED_BASE) ? 1.0F : 0.0F;
+        return state.getValue(RAISED_BASE) ? 1.0F : 0.0F;
     }
 
     /** Used by the debug stick so growing a basin never overwrites another build. */
-    public boolean canChangeSize(WorldAccess world, BlockPos pos, BlockState updatedState) {
+    public boolean canChangeSize(LevelAccessor world, BlockPos pos, BlockState updatedState) {
         return prepareStateChange(world, pos, updatedState);
     }
 
@@ -255,40 +250,40 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
         return FountainBasinGeometry.outlineShape(style, size, waterlogged);
     }
 
-    static VoxelShape collisionPartShape(BlockView world,
+    static VoxelShape collisionPartShape(BlockGetter world,
                                          BlockPos anchorPos,
                                          BlockState anchorState,
-                                         int offsetX,
+                                         int getX,
                                          int offsetY,
-                                         int offsetZ) {
+                                         int getZ) {
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
         if (basin == null || !basin.hasPlinth()) {
             return FountainBasinGeometry.collisionPartShape(
-                    styleOf(anchorState), anchorState.get(SIZE), anchorState.get(RAISED_BASE), offsetX, offsetY, offsetZ
+                    styleOf(anchorState), anchorState.getValue(SIZE), anchorState.getValue(RAISED_BASE), getX, offsetY, getZ
             );
         }
-        return basin.collisionPartShape(anchorState, offsetX, offsetY, offsetZ);
+        return basin.collisionPartShape(anchorState, getX, offsetY, getZ);
     }
 
-    static VoxelShape outlinePartShape(BlockView world,
+    static VoxelShape outlinePartShape(BlockGetter world,
                                        BlockPos anchorPos,
                                        BlockState anchorState,
-                                       int offsetX,
+                                       int getX,
                                        int offsetY,
-                                       int offsetZ) {
+                                       int getZ) {
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
         if (basin == null || !basin.hasPlinth()) {
             return FountainBasinGeometry.outlinePartShape(
                     styleOf(anchorState),
-                    anchorState.get(SIZE),
-                    anchorState.get(WATERLOGGED),
-                    anchorState.get(RAISED_BASE),
-                    offsetX,
+                    anchorState.getValue(SIZE),
+                    anchorState.getValue(WATERLOGGED),
+                    anchorState.getValue(RAISED_BASE),
+                    getX,
                     offsetY,
-                    offsetZ
+                    getZ
             );
         }
-        return basin.outlinePartShape(anchorState, offsetX, offsetY, offsetZ);
+        return basin.outlinePartShape(anchorState, getX, offsetY, getZ);
     }
 
     /**
@@ -297,10 +292,10 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
      * filled fountain. This keeps normal water behaviour without a second world
      * scan for every loaded entity.
      */
-    public static double containedWaterSurfaceHeight(BlockView world,
+    public static double containedWaterSurfaceHeight(BlockGetter world,
                                                      BlockPos cellPos,
                                                      BlockState cellState,
-                                                     Box entityBox) {
+                                                     AABB entityBox) {
         BlockPos anchorPos;
         if (cellState.getBlock() instanceof FountainBasinBlock) {
             anchorPos = cellPos;
@@ -315,15 +310,15 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
 
         BlockState anchorState = world.getBlockState(anchorPos);
         if (!(anchorState.getBlock() instanceof FountainBasinBlock anchorBlock)
-                || !anchorState.get(WATERLOGGED)) {
+                || !anchorState.getValue(WATERLOGGED)) {
             return 0.0D;
         }
 
-        Box box = entityBox.contract(0.001D);
+        AABB box = entityBox.deflate(0.001D);
         double containedDepth = FountainBasinGeometry.containedWaterHeight(
-                anchorPos.up((int) baseRise(anchorState)),
+                anchorPos.above((int) baseRise(anchorState)),
                 anchorBlock.style(),
-                anchorState.get(SIZE),
+                anchorState.getValue(SIZE),
                 box
         );
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
@@ -338,15 +333,15 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
                 : box.minY + containedDepth - cellPos.getY();
     }
 
-    static double containedWaterHeight(BlockPos anchorPos, Size size, Box box) {
+    static double containedWaterHeight(BlockPos anchorPos, Size size, AABB box) {
         return FountainBasinGeometry.containedWaterHeight(anchorPos, size, box);
     }
 
-    static double containedWaterHeight(BlockPos anchorPos, Style style, Size size, Box box) {
+    static double containedWaterHeight(BlockPos anchorPos, Style style, Size size, AABB box) {
         return FountainBasinGeometry.containedWaterHeight(anchorPos, style, size, box);
     }
 
-    private static boolean canOccupyParts(BlockView world,
+    private static boolean canOccupyParts(BlockGetter world,
                                           BlockPos anchorPos,
                                           BlockState anchorState) {
         return canOccupyAssembly(
@@ -359,10 +354,10 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
     }
 
     /** Validates and primes the layout cache for an immediately following state edit. */
-    private boolean prepareStateChange(BlockView world,
+    private boolean prepareStateChange(BlockGetter world,
                                        BlockPos anchorPos,
                                        BlockState updatedState) {
-        if (!updatedState.isOf(this)) {
+        if (!updatedState.is(this)) {
             return false;
         }
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
@@ -371,41 +366,41 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
                 : basin.prepareStateChange(world, updatedState);
     }
 
-    public static boolean canOccupyAssembly(BlockView world,
+    public static boolean canOccupyAssembly(BlockGetter world,
                                             BlockPos anchorPos,
                                             BlockState anchorState,
                                             BlockState plinthState,
                                             int bowlCount) {
         FountainAssemblyLayout layout = FountainAssemblyLayout.create(
                 styleOf(anchorState),
-                anchorState.get(SIZE),
-                anchorState.get(WATERLOGGED),
-                anchorState.get(RAISED_BASE),
+                anchorState.getValue(SIZE),
+                anchorState.getValue(WATERLOGGED),
+                anchorState.getValue(RAISED_BASE),
                 plinthState,
                 bowlCount
         );
         return canOccupyAssembly(world, anchorPos, layout);
     }
 
-    public static boolean canOccupyAssembly(BlockView world,
+    public static boolean canOccupyAssembly(BlockGetter world,
                                             BlockPos anchorPos,
                                             FountainAssemblyLayout layout) {
         if (layout.maximumY() > FountainBasinGeometry.MAX_PART_Y + 1.0D) {
             return false;
         }
         for (int offsetY = 0; offsetY <= FountainBasinGeometry.MAX_PART_Y; offsetY++) {
-            for (int offsetX = -FountainBasinGeometry.PART_RADIUS;
-                 offsetX <= FountainBasinGeometry.PART_RADIUS;
-                 offsetX++) {
-                for (int offsetZ = -FountainBasinGeometry.PART_RADIUS;
-                     offsetZ <= FountainBasinGeometry.PART_RADIUS;
-                     offsetZ++) {
-                    if (isAnchorOffset(offsetX, offsetY, offsetZ)
-                            || layout.outlinePartShape(offsetX, offsetY, offsetZ).isEmpty()) {
+            for (int getX = -FountainBasinGeometry.PART_RADIUS;
+                 getX <= FountainBasinGeometry.PART_RADIUS;
+                 getX++) {
+                for (int getZ = -FountainBasinGeometry.PART_RADIUS;
+                     getZ <= FountainBasinGeometry.PART_RADIUS;
+                     getZ++) {
+                    if (isAnchorOffset(getX, offsetY, getZ)
+                            || layout.outlinePartShape(getX, offsetY, getZ).isEmpty()) {
                         continue;
                     }
-                    BlockPos partPos = anchorPos.add(offsetX, offsetY, offsetZ);
-                    if (world.isOutOfHeightLimit(partPos)) {
+                    BlockPos partPos = anchorPos.offset(getX, offsetY, getZ);
+                    if (world.isOutsideBuildHeight(partPos)) {
                         return false;
                     }
                 }
@@ -414,13 +409,13 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
         return true;
     }
 
-    public static void refreshAssembly(World world, BlockPos anchorPos, BlockState anchorState) {
-        if (!world.isClient && anchorState.getBlock() instanceof FountainBasinBlock) {
+    public static void refreshAssembly(Level world, BlockPos anchorPos, BlockState anchorState) {
+        if (!world.isClientSide() && anchorState.getBlock() instanceof FountainBasinBlock) {
             syncParts(world, anchorPos, anchorState);
         }
     }
 
-    private static void syncParts(World world, BlockPos anchorPos, BlockState anchorState) {
+    private static void syncParts(Level world, BlockPos anchorPos, BlockState anchorState) {
         FountainBasinPartBlock partBlock = ModBlocks.fountainBasinPart();
         boolean[] required = new boolean[FountainBasinGeometry.PART_SHAPE_COUNT];
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
@@ -429,29 +424,29 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
                 : basin.layout(anchorState);
 
         for (int offsetY = 0; offsetY <= FountainBasinGeometry.MAX_PART_Y; offsetY++) {
-            for (int offsetX = -FountainBasinGeometry.PART_RADIUS;
-                 offsetX <= FountainBasinGeometry.PART_RADIUS;
-                 offsetX++) {
-                for (int offsetZ = -FountainBasinGeometry.PART_RADIUS;
-                     offsetZ <= FountainBasinGeometry.PART_RADIUS;
-                     offsetZ++) {
+            for (int getX = -FountainBasinGeometry.PART_RADIUS;
+                 getX <= FountainBasinGeometry.PART_RADIUS;
+                 getX++) {
+                for (int getZ = -FountainBasinGeometry.PART_RADIUS;
+                     getZ <= FountainBasinGeometry.PART_RADIUS;
+                     getZ++) {
                     VoxelShape partShape = layout == null
                             ? FountainBasinGeometry.outlinePartShape(
                                     styleOf(anchorState),
-                                    anchorState.get(SIZE),
-                                    anchorState.get(WATERLOGGED),
-                                    anchorState.get(RAISED_BASE),
-                                    offsetX,
+                                    anchorState.getValue(SIZE),
+                                    anchorState.getValue(WATERLOGGED),
+                                    anchorState.getValue(RAISED_BASE),
+                                    getX,
                                     offsetY,
-                                    offsetZ
+                                    getZ
                             )
-                            : layout.outlinePartShape(offsetX, offsetY, offsetZ);
-                    if (!isAnchorOffset(offsetX, offsetY, offsetZ)
+                            : layout.outlinePartShape(getX, offsetY, getZ);
+                    if (!isAnchorOffset(getX, offsetY, getZ)
                             && !partShape.isEmpty()) {
                         required[FountainBasinGeometry.partIndex(
-                                offsetX,
+                                getX,
                                 offsetY,
-                                offsetZ
+                                getZ
                         )] = true;
                     }
                 }
@@ -459,17 +454,17 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
         }
 
         for (int offsetY = 0; offsetY <= FountainBasinGeometry.MAX_PART_Y; offsetY++) {
-            for (int offsetX = -FountainBasinGeometry.PART_RADIUS;
-                 offsetX <= FountainBasinGeometry.PART_RADIUS;
-                 offsetX++) {
-                for (int offsetZ = -FountainBasinGeometry.PART_RADIUS;
-                     offsetZ <= FountainBasinGeometry.PART_RADIUS;
-                     offsetZ++) {
-                    if (isAnchorOffset(offsetX, offsetY, offsetZ)) {
+            for (int getX = -FountainBasinGeometry.PART_RADIUS;
+                 getX <= FountainBasinGeometry.PART_RADIUS;
+                 getX++) {
+                for (int getZ = -FountainBasinGeometry.PART_RADIUS;
+                     getZ <= FountainBasinGeometry.PART_RADIUS;
+                     getZ++) {
+                    if (isAnchorOffset(getX, offsetY, getZ)) {
                         continue;
                     }
-                    int index = FountainBasinGeometry.partIndex(offsetX, offsetY, offsetZ);
-                    BlockPos partPos = anchorPos.add(offsetX, offsetY, offsetZ);
+                    int index = FountainBasinGeometry.partIndex(getX, offsetY, getZ);
+                    BlockPos partPos = anchorPos.offset(getX, offsetY, getZ);
                     BlockState existing = world.getBlockState(partPos);
                     boolean owned = FountainBasinPartBlock.isOwnedBy(
                             existing,
@@ -477,64 +472,64 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
                             anchorPos
                     );
                     if (owned && !required[index]) {
-                        world.setBlockState(
+                        world.setBlock(
                                 partPos,
                                 releasedPartState(existing),
-                                Block.NOTIFY_ALL | Block.SKIP_DROPS
+                                Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS
                         );
                     } else if (required[index]) {
-                        boolean wet = anchorState.get(RAISED_BASE) && anchorState.get(WATERLOGGED)
+                        boolean wet = anchorState.getValue(RAISED_BASE) && anchorState.getValue(WATERLOGGED)
                                 && FountainBasinGeometry.allowsSurroundingWater(styleOf(anchorState),
-                                anchorState.get(SIZE), offsetX, offsetY, offsetZ);
+                                anchorState.getValue(SIZE), getX, offsetY, getZ);
                         if (!owned && !existing.isAir()
-                                && !(wet && existing.isOf(Blocks.WATER) && existing.getFluidState().isStill())) continue;
-                        BlockState desired = partBlock.stateForOffset(offsetX, offsetY, offsetZ)
-                                .with(FountainBasinPartBlock.WATERLOGGED, wet);
-                        if (existing != desired) world.setBlockState(partPos, desired, Block.NOTIFY_ALL | Block.SKIP_DROPS);
-                        if (wet) world.scheduleFluidTick(partPos, Fluids.WATER, Fluids.WATER.getTickRate(world));
+                                && !(wet && existing.is(Blocks.WATER) && existing.getFluidState().isSource())) continue;
+                        BlockState desired = partBlock.stateForOffset(getX, offsetY, getZ)
+                                .setValue(FountainBasinPartBlock.WATERLOGGED, wet);
+                        if (existing != desired) world.setBlock(partPos, desired, Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+                        if (wet) world.scheduleTick(partPos, Fluids.WATER, Fluids.WATER.getTickDelay(world));
                     }
                 }
             }
         }
     }
 
-    private static BlockState plinthState(BlockView world, BlockPos anchorPos) {
+    private static BlockState plinthState(BlockGetter world, BlockPos anchorPos) {
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
         return basin == null ? null : basin.plinthState();
     }
 
-    private static int bowlCount(BlockView world, BlockPos anchorPos) {
+    private static int bowlCount(BlockGetter world, BlockPos anchorPos) {
         FountainBasinBlockEntity basin = blockEntity(world, anchorPos);
         return basin == null ? 0 : basin.bowlCount();
     }
 
-    private static FountainBasinBlockEntity blockEntity(BlockView world, BlockPos pos) {
+    private static FountainBasinBlockEntity blockEntity(BlockGetter world, BlockPos pos) {
         BlockEntity blockEntity = world.getBlockEntity(pos);
         return blockEntity instanceof FountainBasinBlockEntity basin ? basin : null;
     }
 
-    private static void removeOwnedParts(World world, BlockPos anchorPos) {
+    private static void removeOwnedParts(Level world, BlockPos anchorPos) {
         for (int offsetY = 0; offsetY <= FountainBasinGeometry.MAX_PART_Y; offsetY++) {
-            for (int offsetX = -FountainBasinGeometry.PART_RADIUS;
-                 offsetX <= FountainBasinGeometry.PART_RADIUS;
-                 offsetX++) {
-                for (int offsetZ = -FountainBasinGeometry.PART_RADIUS;
-                     offsetZ <= FountainBasinGeometry.PART_RADIUS;
-                     offsetZ++) {
-                    if (isAnchorOffset(offsetX, offsetY, offsetZ)) {
+            for (int getX = -FountainBasinGeometry.PART_RADIUS;
+                 getX <= FountainBasinGeometry.PART_RADIUS;
+                 getX++) {
+                for (int getZ = -FountainBasinGeometry.PART_RADIUS;
+                     getZ <= FountainBasinGeometry.PART_RADIUS;
+                     getZ++) {
+                    if (isAnchorOffset(getX, offsetY, getZ)) {
                         continue;
                     }
-                    BlockPos partPos = anchorPos.add(offsetX, offsetY, offsetZ);
+                    BlockPos partPos = anchorPos.offset(getX, offsetY, getZ);
                     BlockState partState = world.getBlockState(partPos);
                     if (FountainBasinPartBlock.isOwnedBy(
                             partState,
                             partPos,
                             anchorPos
                     )) {
-                        world.setBlockState(
+                        world.setBlock(
                                 partPos,
                                 releasedPartState(partState),
-                                Block.NOTIFY_ALL | Block.SKIP_DROPS
+                                Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS
                         );
                     }
                 }
@@ -542,13 +537,13 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
         }
     }
 
-    private static boolean isAnchorOffset(int offsetX, int offsetY, int offsetZ) {
-        return offsetX == 0 && offsetY == 0 && offsetZ == 0;
+    private static boolean isAnchorOffset(int getX, int offsetY, int getZ) {
+        return getX == 0 && offsetY == 0 && getZ == 0;
     }
 
     private static BlockState releasedPartState(BlockState state) {
-        return state.contains(FountainBasinPartBlock.WATERLOGGED) && state.get(FountainBasinPartBlock.WATERLOGGED)
-                ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState();
+        return state.hasProperty(FountainBasinPartBlock.WATERLOGGED) && state.getValue(FountainBasinPartBlock.WATERLOGGED)
+                ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
     }
 
     private static Style styleOf(BlockState state) {
@@ -558,7 +553,7 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
         throw new IllegalArgumentException("Expected a fountain basin block state");
     }
 
-    public enum Size implements StringIdentifiable {
+    public enum Size implements StringRepresentable {
         SMALL("small", 3.0F),
         MEDIUM("medium", MEDIUM_MODEL_SCALE),
         LARGE("large", LARGE_MODEL_SCALE);
@@ -616,7 +611,7 @@ public final class FountainBasinBlock extends Block implements Waterloggable, Bl
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return name;
         }
 

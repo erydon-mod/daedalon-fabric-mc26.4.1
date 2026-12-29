@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.search;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.util.Locale;
 import java.util.Set;
@@ -52,7 +52,7 @@ public final class DaedalonSearchQueryRules {
 
     public static boolean isCatalogueItem(Item item) {
         return CATALOGUE_ITEMS.computeIfAbsent(item, candidate -> {
-            var id = Registries.ITEM.getId(candidate);
+            var id = BuiltInRegistries.ITEM.getKey(candidate);
             return "daedalon".equals(id.getNamespace())
                     && DaedalonSearchVocabulary.index().entry(id.getPath()) != null;
         });

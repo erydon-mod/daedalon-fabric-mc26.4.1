@@ -10,11 +10,9 @@
           "name": "daedalon:nerium_aged_pithos_urn"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

@@ -1,14 +1,14 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 
 /** Shared placed-state implementation for the classical bust collection. */
 public final class BustBlock extends StatueBlock {
-    public BustBlock(Settings settings, Style style) {
-        super(settings, style.profile());
+    public BustBlock(Properties properties, Style style) {
+        super(properties, style.profile());
         // Busts place at the previously approved compact size, while their
         // Medium and Large states now scale normally when selected.
-        setDefaultState(getDefaultState().with(SIZE, StatueSize.SMALL));
+        registerDefaultState(defaultBlockState().setValue(SIZE, StatueSize.SMALL));
     }
 
     /** One immutable transform/collision profile shared by all 56 finishes. */

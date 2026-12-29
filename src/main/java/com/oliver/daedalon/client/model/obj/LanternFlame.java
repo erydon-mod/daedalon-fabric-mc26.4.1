@@ -1,27 +1,19 @@
 package com.oliver.daedalon.client.model.obj;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import net.fabricmc.fabric.api.renderer.v1.material.BlendMode;
-import net.fabricmc.fabric.api.renderer.v1.material.MaterialFinder;
-import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
 import net.fabricmc.fabric.api.util.TriState;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.resources.Identifier;
 
 /** Flame-only render and shader identity; the surrounding stone, metal and panes stay separate. */
 public final class LanternFlame {
-    public static final Identifier TEXTURE = Identifier.of("daedalon", "block/lantern_flame");
+    public static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("daedalon", "block/lantern_flame");
     private static volatile CachedProxy cachedProxy;
 
     private LanternFlame() { }
 
     public static boolean isFlameTexture(Identifier texture) { return TEXTURE.equals(texture); }
-
-    static RenderMaterial material(MaterialFinder finder) {
-        return finder.blendMode(BlendMode.TRANSLUCENT).emissive(true).disableDiffuse(true)
-                .ambientOcclusion(TriState.FALSE).find();
-    }
 
     public static int shaderBlockId(Object2IntMap<BlockState> ids, int originalBlockId) {
         if (ids == null) return originalBlockId;
@@ -39,7 +31,7 @@ public final class LanternFlame {
     }
 
     private static final class FireState {
-        private static final BlockState STATE = Blocks.FIRE.getDefaultState();
+        private static final BlockState STATE = Blocks.FIRE.defaultBlockState();
     }
     private record CachedProxy(Object2IntMap<BlockState> ids, int id) { }
 }

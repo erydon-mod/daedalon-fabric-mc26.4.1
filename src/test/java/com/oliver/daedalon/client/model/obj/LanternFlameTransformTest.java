@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.LanternBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LanternFlameTransformTest {
     @Test void flameFollowsEveryBodyTransformButKeepsItsCompleteAuthoredTextureAtBothSizes() {
         for(var mount:LanternBlock.Mount.values()) for(var size:LanternBlock.Size.values())
-            for(var facing:Direction.Type.HORIZONTAL) {
+            for(var facing:Direction.Plane.HORIZONTAL) {
                 Spy body=new Spy(),flame=new Spy();
                 LanternMeshTransform.forMount(mount,size,facing).transform(body.view);
                 LanternMeshTransform.forFlame(mount,size,facing).transform(flame.view);

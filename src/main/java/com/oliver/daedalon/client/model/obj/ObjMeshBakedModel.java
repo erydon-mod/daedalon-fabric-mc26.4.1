@@ -29,33 +29,34 @@ import com.oliver.daedalon.block.FinialSupport;
 import com.oliver.daedalon.block.UrnBlock;
 import com.oliver.daedalon.block.entity.FountainBasinBlockEntity;
 import com.oliver.daedalon.glaux.GlauxBlock;
-import net.fabricmc.fabric.api.renderer.v1.Renderer;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.material.BlendMode;
-import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
-import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
-import net.fabricmc.fabric.api.renderer.v1.model.WrapperBakedModel;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
 import net.fabricmc.fabric.api.util.TriState;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.color.world.BiomeColors;
-import net.minecraft.client.render.model.BakedModel;
-import net.minecraft.client.render.model.BakedQuad;
-import net.minecraft.client.render.model.json.ModelOverrideList;
-import net.minecraft.client.render.model.json.ModelTransformation;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.BlockRenderView;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.fabricmc.fabric.api.client.renderer.v1.model.FabricBlockStateModel;
+import net.fabricmc.fabric.api.client.renderer.v1.render.FabricLayerRenderState;
+import net.minecraft.client.renderer.item.ItemModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -67,7 +68,7 @@ import java.util.LinkedHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
-final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
+public final class ObjMeshBakedModel implements BlockStateModel, FabricBlockStateModel {
     private static final float NORMAL_EPSILON_SQUARED = 1.0E-24F;
     private static final float UV_AREA_EPSILON = 1.0E-12F;
     private static final long ESTIMATED_BYTES_PER_VERTEX = 36L;
@@ -80,24 +81,23 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
     private final LanternMeshParts lanternParts;
     private final CapitalWorldMesh capitalWorldMesh;
     private final TextureTransform capitalTextureTransform;
-    private final BakedModel metadataModel;
-    private final Sprite particleSprite;
+    private final ItemTransforms metadataModel;
+    private final Material.Baked particleMaterial;
     private final TextureTransform textureTransform;
     private final TextureTransform[] worldTextureTransforms;
     private final WorldTexturePhase.Layout worldTexturePhase;
     private final List<Boolean> worldPhaseMaterials;
-    private final ObjGuiIconTemplate guiIconTemplate;
     private final List<Identifier> materialTextureIds;
     private final boolean metalFinish;
     private final Identifier modelId;
     private final Identifier sourceObjId;
     private final int bakedDisplayQuads;
-    private final Sprite containedWaterSprite;
-    private final RenderMaterial containedWaterMaterial;
+    private final TextureAtlasSprite containedWaterSprite;
+
     private final PlanterContentsSurface planterSurface;
-    private static final Identifier LANTERN_SUSPENSION_MODEL = Identifier.of("daedalon", "mesh/internal/lantern_suspension");
-    private static final net.minecraft.util.math.Box LANTERN_RENDER_BOUNDS = new net.minecraft.util.math.Box(-1,-1,-1,2,1.3,2);
-    private static final net.minecraft.util.math.Box LARGE_LOUTERION_BOUNDS = new net.minecraft.util.math.Box(-0.5, 0, -0.5, 1.5, 2, 1.5);
+    private static final Identifier LANTERN_SUSPENSION_MODEL = Identifier.fromNamespaceAndPath("daedalon", "mesh/internal/lantern_suspension");
+    private static final net.minecraft.world.phys.AABB LANTERN_RENDER_BOUNDS = new net.minecraft.world.phys.AABB(-1,-1,-1,2,1.3,2);
+    private static final net.minecraft.world.phys.AABB LARGE_LOUTERION_BOUNDS = new net.minecraft.world.phys.AABB(-0.5, 0, -0.5, 1.5, 2, 1.5);
     private final LanternSurfaceEmitter lanternSurfaces;
 
     private ObjMeshBakedModel(Mesh mesh,
@@ -106,17 +106,16 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                               FriezeMeshParts friezeParts,
                               LanternMeshParts lanternParts,
                               CapitalWorldMesh capitalWorldMesh,
-                              BakedModel metadataModel,
-                              Sprite particleSprite,
-                              List<Sprite> materialSprites,
+                              ItemTransforms metadataModel,
+                              TextureAtlasSprite particleSprite,
+                              List<TextureAtlasSprite> materialSprites,
                               List<Boolean> worldPhaseMaterials,
                               WorldTexturePhase.Layout worldTexturePhase,
-                              ObjGuiIconTemplate guiIconTemplate,
                               List<Identifier> materialTextureIds,
                               Identifier modelId,
                               Identifier sourceObjId,
                               int bakedDisplayQuads,
-                              Sprite containedWaterSprite,
+                              TextureAtlasSprite containedWaterSprite,
                               PlanterContentsSurface planterSurface) {
         this.mesh = mesh;
         this.itemMesh = itemMesh;
@@ -124,20 +123,21 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         this.friezeParts = friezeParts;
         this.lanternParts = lanternParts;
         this.capitalWorldMesh = capitalWorldMesh;
+        // All repeat phases share one set of atlas materials. No per-quad material allocation.
+        var bakedMaterials = materialSprites.stream().map(sprite -> new Material.Baked(sprite, false)).toList();
         this.capitalTextureTransform = capitalWorldMesh == null ? null
-                : new TextureTransform(materialSprites, worldPhaseMaterials, WorldTexturePhase.blockSurface(), 0, false, materialTextureIds);
+                : new TextureTransform(bakedMaterials, worldPhaseMaterials, WorldTexturePhase.blockSurface(), 0, false, materialTextureIds);
         this.metadataModel = metadataModel;
-        this.particleSprite = particleSprite;
-        this.textureTransform = new TextureTransform(materialSprites, worldPhaseMaterials, worldTexturePhase, 0, false, materialTextureIds);
+        this.particleMaterial = new Material.Baked(particleSprite, false);
+        this.textureTransform = new TextureTransform(bakedMaterials, worldPhaseMaterials, worldTexturePhase, 0, false, materialTextureIds);
         this.worldTexturePhase = worldTexturePhase;
         this.worldPhaseMaterials = List.copyOf(worldPhaseMaterials);
         this.worldTextureTransforms = createWorldTextureTransforms(
-                materialSprites,
+                bakedMaterials,
                 worldPhaseMaterials,
                 worldTexturePhase,
                 friezeParts != null, materialTextureIds
         );
-        this.guiIconTemplate = guiIconTemplate;
         this.materialTextureIds = List.copyOf(materialTextureIds);
         this.metalFinish = this.materialTextureIds.stream().allMatch(ObjMeshModelLoadingPlugin::usesMetalTexture);
         this.lanternSurfaces = lanternParts == null ? null : new LanternSurfaceEmitter(worldPhaseMaterials,
@@ -148,14 +148,6 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         this.bakedDisplayQuads = bakedDisplayQuads;
         this.containedWaterSprite = containedWaterSprite;
         this.planterSurface = planterSurface;
-        Renderer renderer = RendererAccess.INSTANCE.getRenderer();
-        this.containedWaterMaterial = containedWaterSprite == null || renderer == null
-                ? null
-                : renderer.materialFinder()
-                        .blendMode(BlendMode.TRANSLUCENT)
-                        .disableDiffuse(true)
-                        .ambientOcclusion(TriState.FALSE)
-                        .find();
     }
 
     static GeometryBakeResult bakeGeometry(ObjMeshDefinition definition, ObjMeshData data, WorldTexturePhase.Layout layout) {
@@ -164,7 +156,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
 
     private static GeometryBakeResult bakeGeometry(ObjMeshDefinition definition, ObjMeshData data, WorldTexturePhase.Layout layout, boolean largeLouterion) {
         long started = System.nanoTime();
-        Renderer renderer = RendererAccess.INSTANCE.getRenderer();
+        Renderer renderer = Renderer.get();
         if (renderer == null) {
             throw new IllegalStateException("No Fabric Renderer API implementation is active while baking " + data.objId());
         }
@@ -182,8 +174,8 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                 ? SmoothNormals.create(transformedPositions, data.faces(), definition.smoothAngleDegrees())
                 : null;
 
-        MeshBuilder meshBuilder = renderer.meshBuilder();
-        QuadEmitter emitter = meshBuilder.getEmitter();
+        MutableMesh meshBuilder = renderer.mutableMesh();
+        QuadEmitter emitter = meshBuilder.emitter();
         List<String> materialNames = data.faces().stream()
                 .map(ObjMeshData.Face::material)
                 .distinct()
@@ -197,7 +189,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         var charts = lantern ? LanternUvCharts.bake(data, transformedPositions) : null;
         var exterior = lantern && !suspension ? LanternStoneLighting.exterior(data) : null;
         int displaySection = frieze ? friezeStyle.displaySection() : 0;
-        Map<String, MeshBuilder> partBuilders = new LinkedHashMap<>();
+        Map<String, MutableMesh> partBuilders = new LinkedHashMap<>();
         int displayFaces = 0;
 
         for (int i = 0; i < data.faces().size(); i++) {
@@ -205,7 +197,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             int materialTag = materialNames.indexOf(face.material());
             String partKey=lantern?LanternMeshParts.componentKey(face.objectName()):face.objectName();
             QuadEmitter target = frieze || lantern ? partBuilders.computeIfAbsent(partKey,
-                    ignored -> renderer.meshBuilder()).getEmitter() : emitter;
+                    ignored -> renderer.mutableMesh()).emitter() : emitter;
             emitFace(target, definition, data, transformedPositions, uvProjector, smoothNormals,
                     face, materialTag, counters, lantern ? charts[i] : null, exterior != null && exterior.get(i));
             if (frieze && (face.objectName().equals("straight_"+displaySection)
@@ -216,9 +208,9 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             }
         }
 
-        Mesh mesh = meshBuilder.build();
+        Mesh mesh = meshBuilder.immutableCopy();
         Map<String, Mesh> parts = new LinkedHashMap<>();
-        partBuilders.forEach((name, builder) -> parts.put(name, builder.build()));
+        partBuilders.forEach((name, builder) -> parts.put(name, builder.immutableCopy()));
         LanternMeshParts lanternParts=lantern?new LanternMeshParts(parts,suspension,materialNames.indexOf("glass")):null;
         if(lanternParts!=null) mesh=lanternParts.displayMesh();
         int[] displayCount={0};
@@ -262,15 +254,14 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
 
     static ObjMeshBakedModel materialize(GeometryBakeResult geometry,
                                          Mesh itemMesh,
-                                         BakedModel metadataModel,
-                                         Sprite particleSprite,
-                                         List<Sprite> materialSprites,
+                                         ItemTransforms metadataModel,
+                                         TextureAtlasSprite particleSprite,
+                                         List<TextureAtlasSprite> materialSprites,
                                          List<Boolean> worldPhaseMaterials,
                                          WorldTexturePhase.Layout worldTexturePhase,
-                                         ObjGuiIconTemplate guiIconTemplate,
                                          List<Identifier> materialTextureIds,
                                          Identifier modelId,
-                                         Sprite containedWaterSprite,
+                                         TextureAtlasSprite containedWaterSprite,
                                          PlanterContentsSurface planterSurface) {
         if (materialSprites.size() != geometry.materialNames().size()) {
             throw new IllegalArgumentException("Material sprite count does not match baked OBJ material tags");
@@ -293,7 +284,6 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                 materialSprites,
                 worldPhaseMaterials,
                 worldTexturePhase,
-                guiIconTemplate,
                 materialTextureIds,
                 modelId,
                 geometry.sourceObjId(),
@@ -585,20 +575,17 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
     }
 
     @Override
-    public boolean isVanillaAdapter() {
-        return false;
+    public Object createGeometryKey(BlockAndTintGetter view, BlockPos pos, BlockState state, RandomSource random) {
+        return null; // The pose, water and lighting depend on neighbouring blocks.
     }
 
     @Override
-    public void emitBlockQuads(BlockRenderView blockView,
-                               BlockState state,
-                               BlockPos pos,
-                               Supplier<Random> randomSupplier,
-                               RenderContext context) {
+    public void emitQuads(QuadEmitter context, BlockAndTintGetter blockView, BlockPos pos,
+                          BlockState state, RandomSource random, java.util.function.Predicate<Direction> cullTest) {
         try {
             if (blockView == null || state.getBlock() instanceof GlauxBlock) {
                 // The Glaux wrapper samples after its facing rotation. Model probes can omit the world.
-                emitTerrainQuads(blockView, state, pos, randomSupplier, context, null);
+                emitTerrainQuads(blockView, state, pos, context, null);
             } else {
                 // A torch at the plinth must not raise the whole figure to the owner's brightness.
                 try (var lighting = metalFinish && state.getBlock() instanceof StatueBlock
@@ -607,7 +594,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                     // Transforms run in reverse order. Include every component after its final pose.
                     context.pushTransform(lighting);
                     try {
-                        emitTerrainQuads(blockView, state, pos, randomSupplier, context, lighting);
+                        emitTerrainQuads(blockView, state, pos, context, lighting);
                     } finally {
                         context.popTransform();
                     }
@@ -625,7 +612,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                     com.oliver.daedalon.Daedalon.LOGGER.error(
                             "DAEDALON_OBJ_TERRAIN_OOM source={} model={} block={} state={} pos={} "
                                     + "bakedDisplayQuads={} route={} materialTextures={}",
-                            sourceObjId, modelId, net.minecraft.registry.Registries.BLOCK.getId(state.getBlock()),
+                            sourceObjId, modelId, net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()),
                             state, pos, bakedDisplayQuads, route, materialTextureIds);
                 });
             } catch (Throwable ignored) {
@@ -635,23 +622,22 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    private void emitTerrainQuads(BlockRenderView blockView,
+    private void emitTerrainQuads(BlockAndTintGetter blockView,
                                   BlockState state,
                                   BlockPos pos,
-                                  Supplier<Random> randomSupplier,
-                                  RenderContext context,
+                                  QuadEmitter context,
                                   DecorSurfaceLighting lighting) {
         if (lanternParts != null && state.getBlock() instanceof LanternChainBlock) {
-            emitLanternSuspension(state.get(LanternBlock.SIZE),false,state.get(LanternBlock.CANOPY),context,pos,-1);
+            emitLanternSuspension(state.getValue(LanternBlock.SIZE),false,state.getValue(LanternBlock.CANOPY),context,pos,-1);
             return;
         }
         if (lanternParts != null && state.getBlock() instanceof LanternBlock) {
             MonopterosRenderBounds.mark(pos,LANTERN_RENDER_BOUNDS);
-            lanternParts.emitWorldBody(state,context,pos,LanternSupport.offset(blockView,pos,state),lanternSurfaces);
-            if(state.get(LanternBlock.MOUNT)==LanternBlock.Mount.HANGING) {
-                BakedModel hardware=MinecraftClient.getInstance().getBakedModelManager().getModel(LANTERN_SUSPENSION_MODEL);
+            lanternParts.emitWorldBody(state,context,pos,LanternSupport.relative(blockView,pos,state),lanternSurfaces);
+            if(state.getValue(LanternBlock.MOUNT)==LanternBlock.Mount.HANGING) {
+                BlockStateModel hardware=ObjMeshModelLoadingPlugin.attachment(LANTERN_SUSPENSION_MODEL);
                 if(unwrapAttachedModel(hardware) instanceof ObjMeshBakedModel obj)
-                    obj.emitLanternSuspension(state.get(LanternBlock.SIZE),true,state.get(LanternBlock.CANOPY),context,pos,
+                    obj.emitLanternSuspension(state.getValue(LanternBlock.SIZE),true,state.getValue(LanternBlock.CANOPY),context,pos,
                             materialTextureIds.indexOf(LanternGlazing.LEAD_TEXTURE));
             }
             return;
@@ -670,15 +656,15 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             // belongs to the shared source mesh, never to a material or world position.
             context.pushTransform(capitalTextureTransform);
             try {
-                CapitalTransitionMesh.emit(state.get(CapitalBlock.SUPPORT), state.get(CapitalBlock.SIZE), pos, context);
-                capitalWorldMesh.emit(capital.orientation(state), state.get(CapitalBlock.SIZE),
-                        state.get(CapitalBlock.SUPPORT), capital.fitScale(state), pos, context);
+                CapitalTransitionMesh.emit(state.getValue(CapitalBlock.SUPPORT), state.getValue(CapitalBlock.SIZE), pos, context);
+                capitalWorldMesh.emit(capital.orientation(state), state.getValue(CapitalBlock.SIZE),
+                        state.getValue(CapitalBlock.SUPPORT), capital.fitScale(state), pos, context);
             } finally {
                 context.popTransform();
             }
             return;
         }
-        RenderContext.QuadTransform positionTransform = null;
+        QuadTransform positionTransform = null;
         if (state.getBlock() instanceof StatueBlock) {
             positionTransform = StatueTransform.forState(state);
         } else if (state.getBlock() instanceof UrnBlock) {
@@ -694,8 +680,8 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         } else if (state.getBlock() instanceof FacingDecorBlock) {
             positionTransform = FacingDecorTransform.forState(state);
         } else if (state.getBlock() instanceof SizedDecorBlock) {
-            if (state.get(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE) {
-                MonopterosRenderBounds.mark(pos, SizedDecorBlock.fullShape(state).getBoundingBox());
+            if (state.getValue(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE) {
+                MonopterosRenderBounds.mark(pos, SizedDecorBlock.fullShape(state).bounds());
             }
             positionTransform = SizedDecorTransform.forState(state);
         } else if (state.getBlock() instanceof FountainBasinBlock) {
@@ -703,7 +689,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         } else if (state.getBlock() instanceof PlinthBlock) {
             positionTransform = PlinthTransform.forState(state, 0.0F);
         } else if (state.getBlock() instanceof FinialBlock finial) {
-            MonopterosRenderBounds.mark(pos,state.getOutlineShape(blockView,pos).getBoundingBox());
+            MonopterosRenderBounds.mark(pos,state.getShape(blockView,pos).bounds());
             positionTransform=FinialMeshTransform.forState(state,finial);
         } else if (state.getBlock() instanceof TwoSizeDecorBlock) {
             positionTransform = GroundScaleTransform.forState(state);
@@ -713,7 +699,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                 && CapitalBlock.geometrySupport(state) != com.oliver.daedalon.block.CapitalTransition.NONE) {
             // The collar resolves its own owner-cell world phase, independently of the carving's existing UVs.
             context.pushTransform(worldTextureTransforms[0]);
-            try { CapitalTransitionMesh.emit(state.get(CapitalBlock.SUPPORT), state.get(CapitalBlock.SIZE), pos, context); }
+            try { CapitalTransitionMesh.emit(state.getValue(CapitalBlock.SUPPORT), state.getValue(CapitalBlock.SIZE), pos, context); }
             finally { context.popTransform(); }
         }
         int worldPhaseIndex;
@@ -729,21 +715,21 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             if (state.getBlock() instanceof FinialBlock finial) {
                 // The base is already fitted in owner coordinates; only its material phase remains.
                 var fit=FinialSupport.fit(state,finial.style());
-                if(fit.mounted()) FinialBaseMesh.forFit(fit).outputTo(context.getEmitter());
+                if(fit.mounted()) FinialBaseMesh.forFit(fit).outputTo(context);
             }
             if (state.getBlock() instanceof FountainBasinBlock basin && FountainBasinBlock.baseRise(state) != 0) {
                 // The base is already one block high at the final size; only the original basin rises/scales.
-                FountainRaisedBaseMesh.emit(basin.style(), state.get(FountainBasinBlock.SIZE), context, lighting);
+                FountainRaisedBaseMesh.emit(basin.style(), state.getValue(FountainBasinBlock.SIZE), context, lighting);
             }
             if(positionTransform!=null) { context.pushTransform(positionTransform); positionPushed=true; }
-            if (state.getBlock() instanceof SizedDecorBlock && state.get(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE) {
-                ObeliskSizeMesh.forSource(mesh).outputTo(context.getEmitter());
+            if (state.getBlock() instanceof SizedDecorBlock && state.getValue(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE) {
+                ObeliskSizeMesh.forSource(mesh).outputTo(context);
             } else if (largeLouterion) {
-                largeLouterionMesh.outputTo(context.getEmitter());
+                largeLouterionMesh.outputTo(context);
             } else if (friezeParts != null && state.getBlock() instanceof FriezeBlock) {
                 friezeParts.emit(blockView, pos, state, context);
             } else {
-                mesh.outputTo(context.getEmitter());
+                mesh.outputTo(context);
             }
         } finally {
             if (positionPushed) {
@@ -753,13 +739,13 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
         // Contents have their own atlas UVs and must bypass the stone world-phase transform.
         if (planterSurface != null && state.getBlock() instanceof AnthophorosBlock) {
-            if (state.get(AnthophorosBlock.CONTENTS) == AnthophorosBlock.Contents.EARTH) {
-                planterSurface.emitEarth(state.get(BenchBlock.FACING), pos, context);
-            } else if (state.get(AnthophorosBlock.CONTENTS) == AnthophorosBlock.Contents.WATER) {
+            if (state.getValue(AnthophorosBlock.CONTENTS) == AnthophorosBlock.Contents.EARTH) {
+                planterSurface.emitEarth(state.getValue(BenchBlock.FACING), pos, context);
+            } else if (state.getValue(AnthophorosBlock.CONTENTS) == AnthophorosBlock.Contents.WATER) {
                 context.pushTransform(GroundScaleTransform.forBenchState(state));
                 try {
                     emitPlanterWater(blockView, pos, context,
-                            AnthophorosFillProfile.forWidth(state.get(BenchBlock.WIDTH)));
+                            AnthophorosFillProfile.forWidth(state.getValue(BenchBlock.WIDTH)));
                 } finally {
                     context.popTransform();
                 }
@@ -772,24 +758,24 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    private void emitLanternSuspension(LanternBlock.Size size,boolean half,boolean canopy,RenderContext context,BlockPos pos,int leadTag) {
+    private void emitLanternSuspension(LanternBlock.Size size,boolean half,boolean canopy,QuadEmitter context,BlockPos pos,int leadTag) {
         if(lanternParts==null) return;
         lanternParts.emitWorldSuspension(size,half,canopy,context,pos,lanternSurfaces,leadTag);
     }
 
-    private void emitContainedWater(BlockRenderView blockView,
+    private void emitContainedWater(BlockAndTintGetter blockView,
                                     BlockState state,
                                     BlockPos pos,
-                                    RenderContext context,
+                                    QuadEmitter context,
                                     float baseY,
                                     boolean forceFilled) {
         if (containedWaterSprite == null
-                || containedWaterMaterial == null) {
+               ) {
             return;
         }
 
         if (state.getBlock() instanceof LouterionBasinBlock basin) {
-            if (state.get(LouterionBasinBlock.WATERLOGGED)) {
+            if (state.getValue(LouterionBasinBlock.WATERLOGGED)) {
                 float scale = LouterionBasinBlock.isLarge(state) ? LouterionBasinBlock.LARGE_SCALE : 1.0F;
                 for (FountainWaterShape outline : basin.waterSurfaces()) {
                     emitWaterProfile(blockView, pos, context, outline, scale, outline.surfaceY() * scale,
@@ -799,10 +785,10 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             return;
         }
         if (!(state.getBlock() instanceof FountainBasinBlock basinBlock)
-                || (!forceFilled && !state.get(FountainBasinBlock.WATERLOGGED))) {
+                || (!forceFilled && !state.getValue(FountainBasinBlock.WATERLOGGED))) {
             return;
         }
-        FountainBasinBlock.Size size = state.get(FountainBasinBlock.SIZE);
+        FountainBasinBlock.Size size = state.getValue(FountainBasinBlock.SIZE);
         FountainBasinBlock.Style style = basinBlock.style();
         FountainWaterShape outline = style.waterOutline();
         if (outline != null) {
@@ -820,36 +806,36 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         );
     }
 
-    private void emitPlanterWater(BlockRenderView blockView, BlockPos pos, RenderContext context,
+    private void emitPlanterWater(BlockAndTintGetter blockView, BlockPos pos, QuadEmitter context,
                                   AnthophorosFillProfile profile) {
-        if (containedWaterSprite == null || containedWaterMaterial == null) return;
+        if (containedWaterSprite == null) return;
         emitWater(blockView, pos, context, ContainedWaterSurface.planter(profile, ContentsTexturePhase.at(pos)),
                 profile.surfaceY(), ShaderTerrainNormalBridge.containedWaterTag());
     }
 
-    private void emitWaterProfile(BlockRenderView blockView,
+    private void emitWaterProfile(BlockAndTintGetter blockView,
                                    BlockPos pos,
-                                   RenderContext context,
+                                   QuadEmitter context,
                                    FountainWaterShape outline,
                                    float scale,
                                    float waterSurfaceY) {
         emitWaterProfile(blockView, pos, context, outline, scale, waterSurfaceY, ShaderTerrainNormalBridge.containedWaterTag());
     }
 
-    private void emitWaterProfile(BlockRenderView blockView, BlockPos pos, RenderContext context,
+    private void emitWaterProfile(BlockAndTintGetter blockView, BlockPos pos, QuadEmitter context,
                                   FountainWaterShape outline, float scale, float waterSurfaceY, int waterTag) {
         emitWater(blockView, pos, context, ContainedWaterSurface.profile(outline, scale, ContentsTexturePhase.at(pos)),
                 waterSurfaceY, waterTag);
     }
 
-    private void emitContainedBowlWater(BlockRenderView blockView,
+    private void emitContainedBowlWater(BlockAndTintGetter blockView,
                                         BlockPos pos,
-                                        RenderContext context,
+                                        QuadEmitter context,
                                         FountainBowlModel.Style style,
                                         FountainBowlModel.Size size,
                                         float baseY,
                                         boolean filled) {
-        if (!filled || containedWaterSprite == null || containedWaterMaterial == null) {
+        if (!filled || containedWaterSprite == null) {
             return;
         }
         emitWaterProfile(
@@ -862,9 +848,9 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         );
     }
 
-    private void emitWaterSurface(BlockRenderView blockView,
+    private void emitWaterSurface(BlockAndTintGetter blockView,
                                   BlockPos pos,
-                                  RenderContext context,
+                                  QuadEmitter context,
                                   float halfWidth,
                                   float bevel,
                                   float waterSurfaceY) {
@@ -872,16 +858,16 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                 waterSurfaceY, ShaderTerrainNormalBridge.containedWaterTag());
     }
 
-    private void emitWater(BlockRenderView blockView, BlockPos pos, RenderContext context,
+    private void emitWater(BlockAndTintGetter blockView, BlockPos pos, QuadEmitter context,
                            ContainedWaterSurface surface, float height, int waterTag) {
-        int waterColor = 0xFF000000 | BiomeColors.getWaterColor(blockView, pos);
-        surface.emit(context.getEmitter(), containedWaterSprite, containedWaterMaterial, height, waterColor, waterTag);
+        int waterColor = 0xFF000000 | BiomeColors.getAverageWaterColor(blockView, pos);
+        surface.emit(context, containedWaterSprite, height, waterColor, waterTag);
     }
 
-    private void emitBasinComponents(BlockRenderView blockView,
+    private void emitBasinComponents(BlockAndTintGetter blockView,
                                      BlockState basinState,
                                      BlockPos pos,
-                                     RenderContext context) {
+                                     QuadEmitter context) {
         if (!(blockView.getBlockEntity(pos) instanceof FountainBasinBlockEntity basin)) {
             return;
         }
@@ -890,10 +876,8 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         if (plinth == null || !(plinth.state().getBlock() instanceof PlinthBlock plinthBlock)) {
             return;
         }
-        boolean filled = basinState.get(FountainBasinBlock.WATERLOGGED);
-        BakedModel plinthModel = MinecraftClient.getInstance()
-                .getBlockRenderManager()
-                .getModel(plinth.state());
+        boolean filled = basinState.getValue(FountainBasinBlock.WATERLOGGED);
+        BlockStateModel plinthModel = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(plinth.state());
         if (unwrapAttachedModel(plinthModel) instanceof ObjMeshBakedModel objModel) {
             objModel.emitAttachedPlinthQuads(
                     plinth.state(),
@@ -904,9 +888,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
 
         for (FountainAssemblyLayout.PlacedBowl bowl : layout.bowls()) {
-            BakedModel bowlModel = MinecraftClient.getInstance()
-                    .getBakedModelManager()
-                    .getModel(ObjMeshModelLoadingPlugin.fountainBowlModelId(
+            BlockStateModel bowlModel = ObjMeshModelLoadingPlugin.attachment(ObjMeshModelLoadingPlugin.fountainBowlModelId(
                             plinthBlock,
                             bowl.style()
                     ));
@@ -924,42 +906,39 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    static BakedModel unwrapAttachedModel(BakedModel model) {
-        // Continuity can wrap both blockstate models and internal bowl models.
-        // Only access the underlying attachment geometry; retain the manager's
-        // wrappers and the basin's active render transforms. No reload cache.
-        return WrapperBakedModel.unwrap(model);
+    static BlockStateModel unwrapAttachedModel(BlockStateModel model) {
+        return model;
     }
 
     private void emitAttachedPlinthQuads(BlockState state,
                                          BlockPos pos,
-                                         RenderContext context,
+                                         QuadEmitter context,
                                          float baseY) {
-        RenderContext.QuadTransform positionTransform = PlinthTransform.forState(state, baseY);
+        QuadTransform positionTransform = PlinthTransform.forState(state, baseY);
         int worldPhaseIndex = worldTexturePhase.index(pos.getX(), pos.getY(), pos.getZ());
         context.pushTransform(worldTextureTransforms[worldPhaseIndex]);
         context.pushTransform(positionTransform);
         try {
-            mesh.outputTo(context.getEmitter());
+            mesh.outputTo(context);
         } finally {
             context.popTransform();
             context.popTransform();
         }
     }
 
-    private void emitAttachedBowlQuads(BlockRenderView blockView,
+    private void emitAttachedBowlQuads(BlockAndTintGetter blockView,
                                        BlockPos pos,
-                                       RenderContext context,
+                                       QuadEmitter context,
                                        FountainBowlModel.Style style,
                                        FountainBowlModel.Size size,
                                        float baseY,
                                        boolean filled) {
-        RenderContext.QuadTransform positionTransform = BowlTransform.forSize(size, baseY);
+        QuadTransform positionTransform = BowlTransform.forSize(size, baseY);
         int worldPhaseIndex = worldTexturePhase.index(pos.getX(), pos.getY(), pos.getZ());
         context.pushTransform(worldTextureTransforms[worldPhaseIndex]);
         context.pushTransform(positionTransform);
         try {
-            mesh.outputTo(context.getEmitter());
+            mesh.outputTo(context);
         } finally {
             context.popTransform();
             context.popTransform();
@@ -967,72 +946,29 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         emitContainedBowlWater(blockView, pos, context, style, size, baseY, filled);
     }
 
-    @Override
-    public void emitItemQuads(ItemStack stack, Supplier<Random> randomSupplier, RenderContext context) {
-        if (modelId.getPath().endsWith("_monopteros_dome")) {
-            // ItemRenderer draws the cached silhouette. Direct Fabric callers get a flat material fallback.
-            QuadEmitter emitter = context.getEmitter();
-            emitFlatItemFace(emitter, Direction.SOUTH);
-            emitFlatItemFace(emitter, Direction.NORTH);
-            return;
-        }
-        context.pushTransform(textureTransform);
-        try {
-            if (itemMesh != null && context.itemTransformationMode() != ModelTransformationMode.GUI) {
-                itemMesh.outputTo(context.getEmitter());
-            } else {
-                mesh.outputTo(context.getEmitter());
+    public ItemModel itemModel() {
+        return (state, stack, resolver, display, level, owner, seed) -> {
+            state.appendModelIdentityElement(this);
+            var layer = state.newLayer();
+            layer.setParticleMaterial(particleMaterial());
+            layer.setItemTransform(metadataModel.getTransform(display));
+            layer.setUsesBlockLight(true);
+            var output = ((FabricLayerRenderState) layer).emitter();
+            output.pushTransform(textureTransform);
+            try {
+                // The dedicated, smaller item mesh is shared across all materials.
+                (itemMesh == null ? mesh : itemMesh).outputTo(output);
+            } finally {
+                output.popTransform();
             }
-        } finally {
-            context.popTransform();
-        }
+        };
     }
 
-    private void emitFlatItemFace(QuadEmitter emitter, Direction face) {
-        emitter.square(face, 0, 0, 1, 1, .5F);
-        emitter.spriteBake(particleSprite, MutableQuadView.BAKE_LOCK_UV);
-        emitter.color(-1, -1, -1, -1);
-        emitter.emit();
-    }
-
-    @Override
-    public List<BakedQuad> getQuads(BlockState state, Direction face, Random random) {
-        return Collections.emptyList();
-    }
-
-    @Override
-    public boolean useAmbientOcclusion() {
-        return metadataModel.useAmbientOcclusion();
-    }
-
-    @Override
-    public boolean hasDepth() {
-        return metadataModel.hasDepth();
-    }
-
-    @Override
-    public boolean isSideLit() {
-        return metadataModel.isSideLit();
-    }
-
-    @Override
-    public boolean isBuiltin() {
-        return false;
-    }
-
-    @Override
-    public Sprite getParticleSprite() {
-        return particleSprite;
-    }
-
-    @Override
-    public ModelTransformation getTransformation() {
-        return metadataModel.getTransformation();
-    }
-
-    @Override
-    public ModelOverrideList getOverrides() {
-        return metadataModel.getOverrides();
+    @Override public void collectParts(RandomSource random, List<BlockStateModelPart> parts) { }
+    @Override public Material.Baked particleMaterial() { return particleMaterial; }
+    @Override public int materialFlags() {
+        return (containedWaterSprite != null || lanternParts != null)
+                ? BakedQuad.FLAG_TRANSLUCENT | BakedQuad.FLAG_ANIMATED : 0;
     }
 
     Mesh previewMesh() { return mesh; }
@@ -1046,20 +982,15 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         if(assembly!=null && lanternParts!=null) {
             LanternMeshParts suspension=null;
             if(assembly.mount()==LanternBlock.Mount.HANGING) {
-                var shared=unwrapAttachedModel(MinecraftClient.getInstance().getBakedModelManager()
-                        .getModel(LANTERN_SUSPENSION_MODEL));
+                var shared=unwrapAttachedModel(ObjMeshModelLoadingPlugin.attachment(LANTERN_SUSPENSION_MODEL));
                 if(shared instanceof ObjMeshBakedModel hardware) suspension=hardware.lanternParts;
             }
             preview=lanternParts.previewMesh(assembly,suspension,materialTextureIds.indexOf(LanternGlazing.LEAD_TEXTURE));
         }
         int[] count={0};preview.forEach(q->count[0]++);
         return ObjGuiIconTemplate.create(preview,
-                metadataModel.getTransformation().getTransformation(ModelTransformationMode.GUI),
+                metadataModel.getTransform(ItemDisplayContext.GUI),
                 count[0], 1.0F, 256);
-    }
-
-    ObjGuiIconTemplate guiIconTemplate() {
-        return guiIconTemplate;
     }
 
     List<Identifier> materialTextureIds() {
@@ -1072,7 +1003,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
 
     float guiTextureU(int materialIndex, float u) {
         if (textureTransform.isFixedDiotaHandle(materialIndex)) {
-            return DiotaHandleUv.sample(u, textureTransform.materialSprites().get(materialIndex).getContents().getWidth());
+            return DiotaHandleUv.sample(u, textureTransform.materialSprites().get(materialIndex).sprite().contents().width());
         }
         return materialUsesWorldPhase(materialIndex)
                 ? worldTexturePhase.mapU(u, 0)
@@ -1081,7 +1012,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
 
     float guiTextureV(int materialIndex, float v) {
         if (textureTransform.isFixedDiotaHandle(materialIndex)) {
-            return DiotaHandleUv.sample(v, textureTransform.materialSprites().get(materialIndex).getContents().getHeight());
+            return DiotaHandleUv.sample(v, textureTransform.materialSprites().get(materialIndex).sprite().contents().height());
         }
         return materialUsesWorldPhase(materialIndex)
                 ? worldTexturePhase.mapV(v)
@@ -1149,7 +1080,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
     }
 
     private static TextureTransform[] createWorldTextureTransforms(
-            List<Sprite> materialSprites,
+            List<Material.Baked> materialSprites,
             List<Boolean> worldPhaseMaterials,
             WorldTexturePhase.Layout worldTexturePhase,
             boolean friezeRepeat,
@@ -1169,42 +1100,22 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
     }
 
     private record TextureTransform(
-            List<Sprite> materialSprites,
+            List<Material.Baked> materialSprites,
             List<Boolean> worldPhaseMaterials,
             WorldTexturePhase.Layout worldTexturePhase,
             int phaseIndex,
             boolean friezeRepeat,
-            RenderMaterial ordinaryLanternMaterial,
-            RenderMaterial glazingMaterial,
             int glazingTag,
-            RenderMaterial flameMaterial,
             int flameTag,
             int fixedHandleTag
     )
-            implements RenderContext.QuadTransform {
-        private TextureTransform(List<Sprite> sprites,List<Boolean> phases,WorldTexturePhase.Layout layout,int phase,boolean repeat,List<Identifier> textureIds) {
-            this(sprites,phases,layout,phase,repeat,ordinaryLanternMaterial(textureIds),glazingMaterial(textureIds),textureIds.indexOf(LanternGlazing.TEXTURE),
-                    flameMaterial(textureIds),textureIds.indexOf(LanternFlame.TEXTURE),DiotaHandleUv.tag(textureIds));
+            implements QuadTransform {
+        private TextureTransform(List<Material.Baked> sprites,List<Boolean> phases,WorldTexturePhase.Layout layout,int phase,boolean repeat,List<Identifier> textureIds) {
+            this(sprites,phases,layout,phase,repeat,textureIds.indexOf(LanternGlazing.TEXTURE),
+                    textureIds.indexOf(LanternFlame.TEXTURE),DiotaHandleUv.tag(textureIds));
         }
         private boolean isFixedDiotaHandle(int tag) {
             return tag >= 0 && tag == fixedHandleTag;
-        }
-        private static RenderMaterial ordinaryLanternMaterial(List<Identifier> textures) {
-            if(!textures.contains(LanternGlazing.LEAD_TEXTURE)) return null;
-            // A luminous carrier disables the renderer's DEFAULT ambient occlusion.
-            // These opaque surfaces still receive ordinary world lighting; only the
-            // separately tagged flame emits. TRUE also respects the renderer's global AO option.
-            return java.util.Objects.requireNonNull(RendererAccess.INSTANCE.getRenderer()).materialFinder()
-                    .ambientOcclusion(TriState.TRUE).find();
-        }
-        private static RenderMaterial glazingMaterial(List<Identifier> textures) {
-            if(!textures.contains(LanternGlazing.TEXTURE)) return null;
-            return java.util.Objects.requireNonNull(RendererAccess.INSTANCE.getRenderer()).materialFinder()
-                    .blendMode(BlendMode.TRANSLUCENT).disableDiffuse(true).ambientOcclusion(TriState.FALSE).find();
-        }
-        private static RenderMaterial flameMaterial(List<Identifier> textures) {
-            return textures.contains(LanternFlame.TEXTURE)
-                    ? LanternFlame.material(java.util.Objects.requireNonNull(RendererAccess.INSTANCE.getRenderer()).materialFinder()) : null;
         }
         private TextureTransform {
             materialSprites = List.copyOf(materialSprites);
@@ -1231,18 +1142,19 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
 
         private boolean transform(MutableQuadView quad, boolean mapped) {
             int materialTag = ShaderTerrainNormalBridge.decodeObjMaterialTag(quad.tag());
-            if(materialTag==glazingTag && glazingMaterial!=null) {
-                quad.material(glazingMaterial);
+            if(materialTag==glazingTag && glazingTag>=0) {
+                quad.chunkLayer(ChunkSectionLayer.TRANSLUCENT).ambientOcclusion(TriState.FALSE);
                 quad.tag(ShaderTerrainNormalBridge.encodeGlazingObjTag(materialTag));
-            } else if(materialTag==flameTag && flameMaterial!=null) {
-                quad.material(flameMaterial);
+            } else if(materialTag==flameTag && flameTag>=0) {
+                quad.chunkLayer(ChunkSectionLayer.TRANSLUCENT).ambientOcclusion(TriState.FALSE).emissive(true);
                 quad.tag(ShaderTerrainNormalBridge.encodeFlameObjTag(materialTag));
-            } else if(mapped && ordinaryLanternMaterial!=null) {
-                quad.material(ordinaryLanternMaterial);
+            } else if(mapped && glazingTag>=0) {
+                quad.ambientOcclusion(TriState.TRUE);
             }
-            Sprite sprite = materialTag >= 0 && materialTag < materialSprites.size()
+            Material.Baked material = materialTag >= 0 && materialTag < materialSprites.size()
                     ? materialSprites.get(materialTag)
                     : materialSprites.get(0);
+            TextureAtlasSprite sprite = material.sprite();
             boolean materialUsesWorldPhase = materialTag >= 0
                     && materialTag < worldPhaseMaterials.size()
                     && worldPhaseMaterials.get(materialTag);
@@ -1255,7 +1167,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                     );
                 }
             } else if (isFixedDiotaHandle(materialTag)) {
-                int width = sprite.getContents().getWidth(), height = sprite.getContents().getHeight();
+                int width = sprite.contents().width(), height = sprite.contents().height();
                 for (int vertex = 0; vertex < 4; vertex++) {
                     quad.uv(vertex, DiotaHandleUv.sample(quad.u(vertex), width), DiotaHandleUv.sample(quad.v(vertex), height));
                 }
@@ -1264,14 +1176,14 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             // Select its identical interior repeat before atlas/PBR sampling.
             if (friezeRepeat && materialUsesWorldPhase) FriezeAtlasRepeatGuard.protect(quad);
             if (mapped && !materialUsesWorldPhase && materialTag!=glazingTag && materialTag!=flameTag) {
-                LanternSpriteUv.protect(quad,sprite.getContents().getWidth(),sprite.getContents().getHeight());
+                LanternSpriteUv.protect(quad,sprite.contents().width(),sprite.contents().height());
             }
-            quad.spriteBake(sprite, MutableQuadView.BAKE_NORMALIZED);
+            quad.materialBake(material, MutableQuadView.BAKE_NORMALIZED);
             return true;
         }
     }
 
-    private static final class StatueTransform implements RenderContext.QuadTransform {
+    private static final class StatueTransform implements QuadTransform {
         private static final Map<StatueBlock.Profile, StatueTransform[][][]> CACHE =
                 new ConcurrentHashMap<>();
 
@@ -1280,9 +1192,9 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         private final float supportCenterX;
         private final float groundContactY;
         private final float supportCenterZ;
-        private final float offsetX;
+        private final float getX;
         private final float baseY;
-        private final float offsetZ;
+        private final float getZ;
 
         private StatueTransform(
                 float scale,
@@ -1290,31 +1202,31 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                 float supportCenterX,
                 float groundContactY,
                 float supportCenterZ,
-                float offsetX,
+                float getX,
                 float baseY,
-                float offsetZ
+                float getZ
         ) {
             this.scale = scale;
             this.clockwiseSteps = clockwiseSteps;
             this.supportCenterX = supportCenterX;
             this.groundContactY = groundContactY;
             this.supportCenterZ = supportCenterZ;
-            this.offsetX = offsetX;
+            this.getX = getX;
             this.baseY = baseY;
-            this.offsetZ = offsetZ;
+            this.getZ = getZ;
         }
 
         private static StatueTransform forState(BlockState state) {
             StatueBlock block = (StatueBlock) state.getBlock();
             StatueBlock.StatueSize size = block.effectiveSize(state);
-            Direction facing = state.get(StatueBlock.FACING);
+            Direction facing = state.getValue(StatueBlock.FACING);
             StatueBlock.Profile profile = block.statueProfile();
             StatueTransform[][][] transforms = CACHE.computeIfAbsent(
                     profile,
                     StatueTransform::createCache
             );
-            return transforms[size.ordinal()][state.get(StatueBlock.OFFSET) ? 1 : 0]
-                    [horizontalIndex(facing) * 2 + state.get(StatueBlock.ORIENTATION).ordinal()];
+            return transforms[size.ordinal()][state.getValue(StatueBlock.OFFSET) ? 1 : 0]
+                    [horizontalIndex(facing) * 2 + state.getValue(StatueBlock.ORIENTATION).ordinal()];
         }
 
         private static StatueTransform[][][] createCache(StatueBlock.Profile profile) {
@@ -1322,21 +1234,21 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             StatueTransform[][][] cache = new StatueTransform[sizes.length][2][8];
             for (StatueBlock.StatueSize size : sizes) {
                 for (int offsetIndex = 0; offsetIndex < 2; offsetIndex++) {
-                    boolean offset = offsetIndex == 1;
+                    boolean relative = offsetIndex == 1;
                     for (Direction facing : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
                         for (DecorOrientation orientation : DecorOrientation.values()) {
                         cache[size.ordinal()][offsetIndex][horizontalIndex(facing) * 2 + orientation.ordinal()] = new StatueTransform(
                                 size.scale(),
-                                profile.rotationStepsForPose(facing, offset) * 2 + orientation.ordinal(),
+                                profile.rotationStepsForPose(facing, relative) * 2 + orientation.ordinal(),
                                 profile.modelSupportCenterX(),
                                 profile.modelGroundContactY(),
                                 profile.modelSupportCenterZ(),
-                                offset
-                                        ? DecorOrientation.rotateX(facing.getOffsetX(), facing.getOffsetZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE
+                                relative
+                                        ? DecorOrientation.rotateX(facing.getStepX(), facing.getStepZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE
                                         : 0.0F,
-                                offset ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0F,
-                                offset
-                                        ? DecorOrientation.rotateZ(facing.getOffsetX(), facing.getOffsetZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE
+                                relative ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0F,
+                                relative
+                                        ? DecorOrientation.rotateZ(facing.getStepX(), facing.getStepZ(), orientation.ordinal()) * DecorShapeTransforms.OFFSET_DISTANCE
                                         : 0.0F
                         );
                         }
@@ -1356,9 +1268,9 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                 float rotatedZ = rotateZ(x, z);
                 quad.pos(
                         vertex,
-                        rotatedX + 0.5F + offsetX,
+                        rotatedX + 0.5F + getX,
                         y + baseY,
-                        rotatedZ + 0.5F + offsetZ
+                        rotatedZ + 0.5F + getZ
                 );
 
                 // The source mesh represents the full three-block statue. Shrink its UV span with the
@@ -1396,8 +1308,8 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
 
         private Direction rotateFace(Direction face) {
-            return Direction.getFacing(rotateX(face.getOffsetX(), face.getOffsetZ()), face.getOffsetY(),
-                    rotateZ(face.getOffsetX(), face.getOffsetZ()));
+            return Direction.getApproximateNearest(rotateX(face.getStepX(), face.getStepZ()), face.getStepY(),
+                    rotateZ(face.getStepX(), face.getStepZ()));
         }
 
         private static int horizontalIndex(Direction direction) {
@@ -1411,7 +1323,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    private static final class UrnTransform implements RenderContext.QuadTransform {
+    private static final class UrnTransform implements QuadTransform {
         // The offset translation matches the authored oil-burner offset model. Size is a
         // separate state: SMALL preserves the previous 61.56% offset urn, while MEDIUM is the
         // original one-block urn and the equally spaced LARGE size is 138.44%.
@@ -1432,9 +1344,9 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
 
         private static UrnTransform forState(BlockState state) {
-            return CACHE[state.get(UrnBlock.SIZE).ordinal()]
-                    [state.get(UrnBlock.OFFSET) ? 1 : 0]
-                    [horizontalIndex(state.get(UrnBlock.FACING))];
+            return CACHE[state.getValue(UrnBlock.SIZE).ordinal()]
+                    [state.getValue(UrnBlock.OFFSET) ? 1 : 0]
+                    [horizontalIndex(state.getValue(UrnBlock.FACING))];
         }
 
         private static UrnTransform[][][] createCache() {
@@ -1442,12 +1354,12 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             UrnTransform[][][] cache = new UrnTransform[sizes.length][2][4];
             for (UrnBlock.UrnSize size : sizes) {
                 for (int offsetIndex = 0; offsetIndex < 2; offsetIndex++) {
-                    boolean offset = offsetIndex == 1;
+                    boolean relative = offsetIndex == 1;
                     for (Direction facing : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
                         cache[size.ordinal()][offsetIndex][horizontalIndex(facing)] = new UrnTransform(
                                 size.scale(),
-                                offset ? OFFSET_DISTANCE : 0.0F,
-                                offset ? OFFSET_BASE_Y : 0.0F,
+                                relative ? OFFSET_DISTANCE : 0.0F,
+                                relative ? OFFSET_BASE_Y : 0.0F,
                                 horizontalIndex(facing)
                         );
                     }
@@ -1516,7 +1428,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             }
             Direction rotated = face;
             for (int step = 0; step < clockwiseSteps; step++) {
-                rotated = rotated.rotateYClockwise();
+                rotated = rotated.getClockWise();
             }
             return rotated;
         }
@@ -1533,7 +1445,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
     }
 
     /** Keeps the corbel top on Y=16 while style-specific uniform scales grow downwards. */
-    private static final class CorbelTransform implements RenderContext.QuadTransform {
+    private static final class CorbelTransform implements QuadTransform {
         private static final CorbelTransform[][][] CACHE = createCache();
 
         private final float scale;
@@ -1548,8 +1460,8 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
 
         private static CorbelTransform forState(BlockState state) {
             CorbelBlock block = (CorbelBlock) state.getBlock();
-            return CACHE[block.style().ordinal()][state.get(CorbelBlock.SIZE).ordinal()]
-                    [horizontalIndex(state.get(CorbelBlock.FACING))];
+            return CACHE[block.style().ordinal()][state.getValue(CorbelBlock.SIZE).ordinal()]
+                    [horizontalIndex(state.getValue(CorbelBlock.FACING))];
         }
 
         private static CorbelTransform[][][] createCache() {
@@ -1635,7 +1547,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             }
             Direction rotated = face;
             for (int step = 0; step < clockwiseSteps; step++) {
-                rotated = rotated.rotateYClockwise();
+                rotated = rotated.getClockWise();
             }
             return rotated;
         }
@@ -1651,7 +1563,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    private record BasinTransform(float scale, float baseY) implements RenderContext.QuadTransform {
+    private record BasinTransform(float scale, float baseY) implements QuadTransform {
         private static final BasinTransform[][] CACHE = createCache();
 
         private static BasinTransform[][] createCache() {
@@ -1664,7 +1576,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
 
         private static BasinTransform forState(BlockState state) {
-            return CACHE[state.get(FountainBasinBlock.SIZE).ordinal()][FountainBasinBlock.baseRise(state) == 0 ? 0 : 1];
+            return CACHE[state.getValue(FountainBasinBlock.SIZE).ordinal()][FountainBasinBlock.baseRise(state) == 0 ? 0 : 1];
         }
 
         @Override
@@ -1687,7 +1599,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    private static final class FacingDecorTransform implements RenderContext.QuadTransform {
+    private static final class FacingDecorTransform implements QuadTransform {
         private static final FacingDecorTransform[] CACHE = createCache();
         private final int clockwiseSteps;
 
@@ -1696,7 +1608,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
 
         private static FacingDecorTransform forState(BlockState state) {
-            return CACHE[horizontalIndex(state.get(FacingDecorBlock.FACING))];
+            return CACHE[horizontalIndex(state.getValue(FacingDecorBlock.FACING))];
         }
 
         private static FacingDecorTransform[] createCache() {
@@ -1726,7 +1638,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             quad.cullFace(null);
             Direction face = quad.nominalFace();
             if (face != null && face != Direction.UP && face != Direction.DOWN) {
-                for (int step = 0; step < clockwiseSteps; step++) face = face.rotateYClockwise();
+                for (int step = 0; step < clockwiseSteps; step++) face = face.getClockWise();
                 quad.nominalFace(face);
             }
             return true;
@@ -1746,40 +1658,40 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }; }
     }
 
-    private record SizedDecorTransform(float scale, float offsetX, float offsetZ) implements RenderContext.QuadTransform {
+    private record SizedDecorTransform(float scale, float getX, float getZ) implements QuadTransform {
         private static final SizedDecorTransform[][][] CACHE = createCache();
 
         private SizedDecorTransform(float scale) { this(scale, 0, 0); }
 
         private static SizedDecorTransform[][][] createCache() {
             var result = new SizedDecorTransform[SizedDecorBlock.Size.values().length][2][4];
-            for (var size : SizedDecorBlock.Size.values()) for (int offset = 0; offset < 2; offset++) {
-                for (Direction facing : Direction.Type.HORIZONTAL) {
+            for (var size : SizedDecorBlock.Size.values()) for (int relative = 0; relative < 2; relative++) {
+                for (Direction facing : Direction.Plane.HORIZONTAL) {
                     int index = switch (facing) { case NORTH -> 0; case EAST -> 1; case SOUTH -> 2; case WEST -> 3; default -> throw new IllegalStateException(); };
                     // Large is already scaled and repeat-clipped by ObeliskSizeMesh.
-                    result[size.ordinal()][offset][index] = new SizedDecorTransform(
+                    result[size.ordinal()][relative][index] = new SizedDecorTransform(
                             size == SizedDecorBlock.Size.LARGE ? 1 : size.scale(),
-                            offset == 0 ? 0 : facing.getOffsetX() * DecorShapeTransforms.OFFSET_DISTANCE,
-                            offset == 0 ? 0 : facing.getOffsetZ() * DecorShapeTransforms.OFFSET_DISTANCE);
+                            relative == 0 ? 0 : facing.getStepX() * DecorShapeTransforms.OFFSET_DISTANCE,
+                            relative == 0 ? 0 : facing.getStepZ() * DecorShapeTransforms.OFFSET_DISTANCE);
                 }
             }
             return result;
         }
 
         private static SizedDecorTransform forState(BlockState state) {
-            int facing = switch (state.get(SizedDecorBlock.FACING)) {
+            int facing = switch (state.getValue(SizedDecorBlock.FACING)) {
                 case NORTH -> 0; case EAST -> 1; case SOUTH -> 2; case WEST -> 3; default -> throw new IllegalStateException();
             };
-            return CACHE[state.get(SizedDecorBlock.SIZE).ordinal()][state.get(SizedDecorBlock.OFFSET) ? 1 : 0][facing];
+            return CACHE[state.getValue(SizedDecorBlock.SIZE).ordinal()][state.getValue(SizedDecorBlock.OFFSET) ? 1 : 0][facing];
         }
 
         @Override
         public boolean transform(MutableQuadView quad) {
             for (int vertex = 0; vertex < 4; vertex++) {
                 quad.pos(vertex,
-                        0.5F + (quad.x(vertex) - 0.5F) * scale + offsetX,
+                        0.5F + (quad.x(vertex) - 0.5F) * scale + getX,
                         quad.y(vertex) * scale,
-                        0.5F + (quad.z(vertex) - 0.5F) * scale + offsetZ);
+                        0.5F + (quad.z(vertex) - 0.5F) * scale + getZ);
                 quad.uv(vertex,
                         0.5F + (quad.u(vertex) - 0.5F) * scale,
                         0.5F + (quad.v(vertex) - 0.5F) * scale);
@@ -1789,7 +1701,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         }
     }
 
-    private record BowlTransform(float scale, float baseY) implements RenderContext.QuadTransform {
+    private record BowlTransform(float scale, float baseY) implements QuadTransform {
         private static BowlTransform forSize(FountainBowlModel.Size size, float baseY) {
             return new BowlTransform(size.renderScale(), baseY);
         }
@@ -1819,14 +1731,14 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             float offsetDistance,
             float baseY,
             int clockwiseSteps
-    ) implements RenderContext.QuadTransform {
+    ) implements QuadTransform {
         private static PlinthTransform forState(BlockState state, float assemblyBaseY) {
-            boolean offset = state.get(PlinthBlock.OFFSET);
+            boolean relative = state.getValue(PlinthBlock.OFFSET);
             return new PlinthTransform(
-                    state.get(PlinthBlock.SIZE).renderScale(),
-                    offset ? DecorShapeTransforms.OFFSET_DISTANCE : 0.0F,
-                    assemblyBaseY + (offset ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0F),
-                    horizontalIndex(state.get(PlinthBlock.FACING))
+                    state.getValue(PlinthBlock.SIZE).renderScale(),
+                    relative ? DecorShapeTransforms.OFFSET_DISTANCE : 0.0F,
+                    assemblyBaseY + (relative ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0F),
+                    horizontalIndex(state.getValue(PlinthBlock.FACING))
             );
         }
 
@@ -1889,7 +1801,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             }
             Direction rotated = face;
             for (int step = 0; step < clockwiseSteps; step++) {
-                rotated = rotated.rotateYClockwise();
+                rotated = rotated.getClockWise();
             }
             return rotated;
         }
@@ -1910,7 +1822,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             float offsetDistance,
             float baseY,
             int clockwiseSteps
-    ) implements RenderContext.QuadTransform {
+    ) implements QuadTransform {
         private static final GroundScaleTransform[] CENTRED_CACHE =
                 Arrays.stream(TwoSizeDecorBlock.Size.values())
                         .map(size -> new GroundScaleTransform(size.scale(), 0.0F, 0.0F, 0))
@@ -1918,14 +1830,14 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         private static final GroundScaleTransform[][][] MOVABLE_CACHE = createMovableCache();
         private static final GroundScaleTransform[] BENCH_CACHE = createBenchCache();
 
-        private static RenderContext.QuadTransform forBenchState(BlockState state) {
+        private static QuadTransform forBenchState(BlockState state) {
             if (state.getBlock() instanceof HedraBlock) {
                 return DecorOrientationTransform.forTurn(HedraBlock.eighthTurns(state));
             }
-            if (state.getBlock() instanceof ExedraBlock && state.get(ExedraBlock.ORIENTATION) == DecorOrientation.DIAGONAL) {
-                return DecorOrientationTransform.forTurn(BenchBlock.rotationStepsFromSouth(state.get(BenchBlock.FACING)) * 2 + 1);
+            if (state.getBlock() instanceof ExedraBlock && state.getValue(ExedraBlock.ORIENTATION) == DecorOrientation.DIAGONAL) {
+                return DecorOrientationTransform.forTurn(BenchBlock.rotationStepsFromSouth(state.getValue(BenchBlock.FACING)) * 2 + 1);
             }
-            return BENCH_CACHE[horizontalIndex(state.get(BenchBlock.FACING))];
+            return BENCH_CACHE[horizontalIndex(state.getValue(BenchBlock.FACING))];
         }
 
         private static GroundScaleTransform[] createBenchCache() {
@@ -1940,11 +1852,11 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
         private static GroundScaleTransform forState(BlockState state) {
             TwoSizeDecorBlock block = (TwoSizeDecorBlock) state.getBlock();
             if (!block.supportsOffsetAndFacing()) {
-                return CENTRED_CACHE[state.get(TwoSizeDecorBlock.SIZE).ordinal()];
+                return CENTRED_CACHE[state.getValue(TwoSizeDecorBlock.SIZE).ordinal()];
             }
-            return MOVABLE_CACHE[state.get(TwoSizeDecorBlock.SIZE).ordinal()]
-                    [state.get(TwoSizeDecorBlock.OFFSET) ? 1 : 0]
-                    [horizontalIndex(state.get(TwoSizeDecorBlock.FACING))];
+            return MOVABLE_CACHE[state.getValue(TwoSizeDecorBlock.SIZE).ordinal()]
+                    [state.getValue(TwoSizeDecorBlock.OFFSET) ? 1 : 0]
+                    [horizontalIndex(state.getValue(TwoSizeDecorBlock.FACING))];
         }
 
         private static GroundScaleTransform[][][] createMovableCache() {
@@ -1952,12 +1864,12 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                     new GroundScaleTransform[TwoSizeDecorBlock.Size.values().length][2][4];
             for (TwoSizeDecorBlock.Size size : TwoSizeDecorBlock.Size.values()) {
                 for (int offsetIndex = 0; offsetIndex < 2; offsetIndex++) {
-                    boolean offset = offsetIndex == 1;
+                    boolean relative = offsetIndex == 1;
                     for (Direction facing : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
                         cache[size.ordinal()][offsetIndex][horizontalIndex(facing)] = new GroundScaleTransform(
                                 size.scale(),
-                                offset ? DecorShapeTransforms.OFFSET_DISTANCE : 0.0F,
-                                offset ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0F,
+                                relative ? DecorShapeTransforms.OFFSET_DISTANCE : 0.0F,
+                                relative ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0F,
                                 horizontalIndex(facing)
                         );
                     }
@@ -2010,7 +1922,7 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
             }
             Direction rotated = face;
             for (int step = 0; step < clockwiseSteps; step++) {
-                rotated = rotated.rotateYClockwise();
+                rotated = rotated.getClockWise();
             }
             return rotated;
         }
@@ -2476,14 +2388,14 @@ final class ObjMeshBakedModel implements BakedModel, FabricBakedModel {
                     bounds.minY() + SHIELD_CENTER_Y * boxProjectionSpan,
                     bounds.minZ() + SHIELD_CENTER_Z * boxProjectionSpan
             );
-            ObjMeshData.Vec3 offset = new ObjMeshData.Vec3(
+            ObjMeshData.Vec3 relative = new ObjMeshData.Vec3(
                     (centroid.x() - centre.x()) / boxProjectionSpan,
                     (centroid.y() - centre.y()) / boxProjectionSpan,
                     (centroid.z() - centre.z()) / boxProjectionSpan
             );
-            float shieldU = dot(offset, SHIELD_U_AXIS);
-            float shieldV = dot(offset, SHIELD_V_AXIS);
-            float shieldDepth = dot(offset, SHIELD_NORMAL_AXIS);
+            float shieldU = dot(relative, SHIELD_U_AXIS);
+            float shieldV = dot(relative, SHIELD_V_AXIS);
+            float shieldDepth = dot(relative, SHIELD_NORMAL_AXIS);
             return Math.abs(shieldU) <= SHIELD_MAX_ABS_U
                     && shieldV >= SHIELD_MIN_V
                     && shieldV <= SHIELD_MAX_V

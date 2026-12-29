@@ -1,9 +1,9 @@
 package com.oliver.daedalon.client.search;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Language;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.locale.Language;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -23,7 +23,7 @@ public final class DaedalonSearchVocabulary {
     public static DaedalonSearchIndex index() { return IndexHolder.INDEX; }
 
     public static List<String> terms(ItemStack stack) {
-        Identifier id = Registries.ITEM.getId(stack.getItem());
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id == null || !"daedalon".equals(id.getNamespace())) return List.of();
 
         LocalizedTerms cache = localizedTerms(Language.getInstance());
@@ -34,12 +34,12 @@ public final class DaedalonSearchVocabulary {
             for (String key : keys) {
                 result.add(DaedalonSearchIndex.words(key));
                 String translationKey = "search.daedalon.tag." + key;
-                if (cache.language.hasTranslation(translationKey)) {
-                    result.add(cache.language.get(translationKey));
+                if (cache.language.has(translationKey)) {
+                    result.add(cache.language.getOrDefault(translationKey));
                 }
                 if (DaedalonCatalogue.FORMS.contains(key)) {
                     String formLabel = "catalogue.daedalon.form." + key;
-                    if (cache.language.hasTranslation(formLabel)) result.add(cache.language.get(formLabel));
+                    if (cache.language.has(formLabel)) result.add(cache.language.getOrDefault(formLabel));
                 }
             }
             // Metal plinths deliberately do not support fountain attachments.

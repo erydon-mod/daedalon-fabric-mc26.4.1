@@ -1,106 +1,105 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.DirectionProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
 import org.jetbrains.annotations.Nullable;
 
 public final class UrnBlock extends Block {
-    public static final BooleanProperty OFFSET = BooleanProperty.of("offset");
-    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
+    public static final BooleanProperty OFFSET = BooleanProperty.create("offset");
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<UrnSize> SIZE =
-            EnumProperty.of("size", UrnSize.class);
+            EnumProperty.create("size", UrnSize.class);
 
     private final UrnStyle style;
 
-    public UrnBlock(Settings settings, UrnStyle style) {
-        super(settings);
+    public UrnBlock(Properties properties, UrnStyle style) {
+        super(properties);
         this.style = style;
-        setDefaultState(getStateManager().getDefaultState()
-                .with(SIZE, UrnSize.MEDIUM)
-                .with(OFFSET, false)
-                .with(FACING, Direction.NORTH));
+        registerDefaultState(getStateDefinition().any()
+                .setValue(SIZE, UrnSize.MEDIUM)
+                .setValue(OFFSET, false)
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE, OFFSET, FACING);
     }
 
     @Override
-    public @Nullable BlockState getPlacementState(ItemPlacementContext context) {
-        return getDefaultState().with(
+    public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState().setValue(
                 FACING,
-                context.getHorizontalPlayerFacing()
+                context.getHorizontalDirection()
         );
     }
 
     @Override
-    public BlockState rotate(BlockState state, BlockRotation rotation) {
-        return state.with(FACING, rotation.rotate(state.get(FACING)));
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return state.rotate(mirror.getRotation(state.get(FACING)));
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return state.rotate(mirror.getRotation(state.getValue(FACING)));
     }
 
     @Override
-    public VoxelShape getOutlineShape(
+    public VoxelShape getShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
-        return collisionShapeFor(style, state.get(SIZE), state.get(OFFSET), state.get(FACING));
+        return collisionShapeFor(style, state.getValue(SIZE), state.getValue(OFFSET), state.getValue(FACING));
     }
 
     @Override
-    public VoxelShape getRaycastShape(BlockState state, BlockView world, BlockPos pos) {
-        return collisionShapeFor(style, state.get(SIZE), state.get(OFFSET), state.get(FACING));
+    public VoxelShape getInteractionShape(BlockState state, BlockGetter world, BlockPos pos) {
+        return collisionShapeFor(style, state.getValue(SIZE), state.getValue(OFFSET), state.getValue(FACING));
     }
 
     @Override
     public VoxelShape getCollisionShape(
             BlockState state,
-            BlockView world,
+            BlockGetter world,
             BlockPos pos,
-            ShapeContext context
+            CollisionContext context
     ) {
-        return collisionShapeFor(style, state.get(SIZE), state.get(OFFSET), state.get(FACING));
+        return collisionShapeFor(style, state.getValue(SIZE), state.getValue(OFFSET), state.getValue(FACING));
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
-    static VoxelShape collisionShapeFor(UrnStyle style, UrnSize size, boolean offset, Direction facing) {
+    static VoxelShape collisionShapeFor(UrnStyle style, UrnSize size, boolean move, Direction facing) {
         return MeshVoxelShapes.pose(style.resourceStem(), DecorShapeTransforms.horizontalIndex(facing) * 2,
                 size.scale(), size.scale(), size.scale(),
-                .5 + (offset ? facing.getOffsetX() * DecorShapeTransforms.OFFSET_DISTANCE : 0),
-                offset ? DecorShapeTransforms.OFFSET_BASE_Y : 0,
-                .5 + (offset ? facing.getOffsetZ() * DecorShapeTransforms.OFFSET_DISTANCE : 0));
+                .5 + (move ? facing.getStepX() * DecorShapeTransforms.OFFSET_DISTANCE : 0),
+                move ? DecorShapeTransforms.OFFSET_BASE_Y : 0,
+                .5 + (move ? facing.getStepZ() * DecorShapeTransforms.OFFSET_DISTANCE : 0));
     }
 
     public enum UrnStyle {
@@ -149,7 +148,7 @@ public final class UrnBlock extends Block {
         }
     }
 
-    public enum UrnSize implements StringIdentifiable {
+    public enum UrnSize implements StringRepresentable {
         SMALL("small", 0.6156F),
         MEDIUM("medium", 1.0F),
         LARGE("large", 1.3844F);
@@ -167,7 +166,7 @@ public final class UrnBlock extends Block {
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return serializedName;
         }
 

@@ -42,11 +42,11 @@ public final class FountainBaseProfile {
     }
 
     private static final class Profiles {
-        private static final FountainBaseProfile[] VALUES = {
+        private static final FountainBaseProfile[] BY_3D_DATA = {
                 new FountainBaseProfile("gothic"), new FountainBaseProfile("georgian"), new FountainBaseProfile("greek")};
     }
 
-    public static FountainBaseProfile forStyle(FountainBasinBlock.Style style) { return Profiles.VALUES[style.ordinal()]; }
+    public static FountainBaseProfile forStyle(FountainBasinBlock.Style style) { return Profiles.BY_3D_DATA[style.ordinal()]; }
     public int vertexCount() { return x.length; }
     public double x(int index) { return x[index]; }
     public double z(int index) { return z[index]; }

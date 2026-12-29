@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.StringIdentifiable;
+import net.minecraft.util.StringRepresentable;
 
 /** Four player-selectable axes; reverse facings share the same symmetrical bench. */
-public enum HedraOrientation implements StringIdentifiable {
+public enum HedraOrientation implements StringRepresentable {
     STRAIGHT("straight", 0), DIAGONAL("diagonal", 1), STRAIGHT_90("straight_90", 2),
     DIAGONAL_135("diagonal_135", 3);
 
@@ -16,7 +16,7 @@ public enum HedraOrientation implements StringIdentifiable {
         this.eighthTurns = eighthTurns;
     }
 
-    @Override public String asString() { return id; }
+    @Override public String getSerializedName() { return id; }
 
     public static HedraOrientation fromEighthTurns(int eighthTurns) {
         return AXES[Math.floorMod(eighthTurns, AXES.length)];

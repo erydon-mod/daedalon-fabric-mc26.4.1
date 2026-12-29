@@ -5,12 +5,12 @@ import com.oliver.daedalon.client.config.FamilyClientOptions;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /** Loaded once; disk access only when the player changes the option. */
 public final class FountainParticleOption {
@@ -49,7 +49,7 @@ public final class FountainParticleOption {
             save(enabled, sound);
             return report(source);
         } catch (IOException exception) {
-            source.sendError(Text.translatable("message.daedalon.fountain_particles.save_failed"));
+            source.sendError(Component.translatable("message.daedalon.fountain_particles.save_failed"));
             return 0;
         }
     }
@@ -59,7 +59,7 @@ public final class FountainParticleOption {
             save(high, enabled);
             return reportSound(source);
         } catch (IOException exception) {
-            source.sendError(Text.translatable("message.daedalon.fountain_particles.save_failed"));
+            source.sendError(Component.translatable("message.daedalon.fountain_particles.save_failed"));
             return 0;
         }
     }
@@ -75,12 +75,12 @@ public final class FountainParticleOption {
     }
 
     private static int reportSound(FabricClientCommandSource source) {
-        source.sendFeedback(Text.translatable(sound ? "message.daedalon.fountain_sound.on" : "message.daedalon.fountain_sound.off"));
+        source.sendFeedback(Component.translatable(sound ? "message.daedalon.fountain_sound.on" : "message.daedalon.fountain_sound.off"));
         return 1;
     }
 
     private static int report(FabricClientCommandSource source) {
-        source.sendFeedback(Text.translatable(high ? "message.daedalon.fountain_particles.high" : "message.daedalon.fountain_particles.normal"));
+        source.sendFeedback(Component.translatable(high ? "message.daedalon.fountain_particles.high" : "message.daedalon.fountain_particles.normal"));
         return 1;
     }
 }

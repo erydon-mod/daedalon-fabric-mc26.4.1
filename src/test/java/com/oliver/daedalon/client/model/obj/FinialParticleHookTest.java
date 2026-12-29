@@ -12,7 +12,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class FinialParticleHookTest {
-    private static final String OUTLINE_DESCRIPTOR="(Lnet/minecraft/world/BlockView;Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/util/shape/VoxelShape;";
+    private static final String OUTLINE_DESCRIPTOR="(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/shapes/VoxelShape;";
     @Test void particleHookMatchesTheActualMinecraftClientCallAndPreservesOtherMixins() throws Exception {
         List<String> annotations=new ArrayList<>();
         try(var input=getClass().getResourceAsStream("/com/oliver/daedalon/mixin/client/FinialBreakParticlesMixin.class")) {
@@ -36,19 +36,19 @@ final class FinialParticleHookTest {
                 }
             },ClassReader.SKIP_CODE);
         }
-        assertTrue(annotations.contains("net.minecraft.client.particle.ParticleManager"));
+        assertTrue(annotations.contains("net.minecraft.client.multiplayer.ClientLevel"));
         assertTrue(annotations.contains("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"));
-        assertTrue(annotations.contains("addBlockBreakParticles"));
-        assertTrue(annotations.contains("Lnet/minecraft/block/BlockState;getOutlineShape"+OUTLINE_DESCRIPTOR));
+        assertTrue(annotations.contains("addDestroyBlockEffect"));
+        assertTrue(annotations.contains("Lnet/minecraft/world/level/block/state/BlockState;getShape"+OUTLINE_DESCRIPTOR));
         int[] matches={0};
-        try(var input=getClass().getResourceAsStream("/net/minecraft/client/particle/ParticleManager.class")) {
+        try(var input=getClass().getResourceAsStream("/net/minecraft/client/multiplayer/ClientLevel.class")) {
             assertNotNull(input);
             new ClassReader(input).accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override public MethodVisitor visitMethod(int access,String name,String descriptor,String signature,String[] exceptions) {
-                    if(!name.equals("addBlockBreakParticles")) return null;
+                    if(!name.equals("addDestroyBlockEffect")) return null;
                     return new MethodVisitor(Opcodes.ASM9) {
                         @Override public void visitMethodInsn(int opcode,String owner,String name,String descriptor,boolean isInterface) {
-                            if(owner.equals("net/minecraft/block/BlockState") && name.equals("getOutlineShape")
+                            if(owner.equals("net/minecraft/world/level/block/state/BlockState") && name.equals("getShape")
                                     && descriptor.equals(OUTLINE_DESCRIPTOR)) matches[0]++;
                         }
                     };

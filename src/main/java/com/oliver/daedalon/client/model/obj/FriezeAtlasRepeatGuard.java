@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
 
 /** Selects the identical interior repeat copy without moving a frieze's texture phase. */
 final class FriezeAtlasRepeatGuard {
@@ -26,16 +26,16 @@ final class FriezeAtlasRepeatGuard {
         // Move the whole primitive, including small triangles next to the edge:
         // changing individual vertices would stretch the texture or its tangents.
         // Choose only a complete copy that increases the outside-edge clearance.
-        float clearance = Math.min(min, 1 - max), offset;
+        float clearance = Math.min(min, 1 - max), move;
         if (max < PERIOD - EDGE_EPSILON
                 && Math.min(min + PERIOD, 1 - max - PERIOD) > clearance + EDGE_EPSILON) {
-            offset = PERIOD;
+            move = PERIOD;
         } else if (min > PERIOD + EDGE_EPSILON
                 && Math.min(min - PERIOD, 1 - max + PERIOD) > clearance + EDGE_EPSILON) {
-            offset = -PERIOD;
+            move = -PERIOD;
         } else return false;
         for (int vertex = 0; vertex < 4; vertex++) {
-            quad.uv(vertex, quad.u(vertex) + offset, quad.v(vertex));
+            quad.uv(vertex, quad.u(vertex) + move, quad.v(vertex));
         }
         return true;
     }

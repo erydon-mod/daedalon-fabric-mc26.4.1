@@ -1,10 +1,10 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.StringIdentifiable;
+import net.minecraft.core.Direction;
+import net.minecraft.util.StringRepresentable;
 
 /** Automatically fitted, shallow collars for ERYDON's non-circular columns. */
-public enum CapitalTransition implements StringIdentifiable {
+public enum CapitalTransition implements StringRepresentable {
     NONE("none", 0.0),
     SQUARE("square", 1.0),
     GOTHIC("gothic", 14.0 / 16.0),
@@ -77,7 +77,7 @@ public enum CapitalTransition implements StringIdentifiable {
         };
     }
 
-    @Override public String asString() { return id; }
+    @Override public String getSerializedName() { return id; }
     public double baseWidth() { return baseWidth; }
     public CapitalTransitionProfile profile() { return CapitalTransitionProfile.forTransition(this); }
     public CapitalTransitionProfile profile(CapitalBlock.Size size) { return CapitalTransitionProfile.forTransition(this, size); }

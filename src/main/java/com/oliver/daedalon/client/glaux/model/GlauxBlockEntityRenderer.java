@@ -5,19 +5,16 @@ import com.oliver.daedalon.client.model.obj.DecorSurfaceLighting;
 import com.oliver.daedalon.glaux.GlauxBlock;
 import com.oliver.daedalon.glaux.GlauxBlockEntity;
 import net.fabricmc.loader.api.FabricLoader;
-import net.irisshaders.batchedentityrendering.impl.BlendingStateHolder;
-import net.irisshaders.iris.api.v0.IrisApi;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.block.entity.BlockEntityRenderer;
-import net.minecraft.client.render.block.entity.BlockEntityRendererFactory;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.inventory.InventoryMenu;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -25,41 +22,45 @@ import org.joml.Vector3f;
 import java.util.Optional;
 
 /** Static body is chunk geometry. Only the cached head is emitted each frame. */
-public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<GlauxBlockEntity> {
-    private static final class Layers {
-        static final RenderLayer QUADS = RenderLayer.getEntityCutoutNoCull(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE);
-        static final RenderLayer TRIANGLES = matches("iris", "1.8.8+mc1.21.1") && matches("sodium", "0.6.13+mc1.21.1")
-                ? IrisHead.triangles(QUADS) : null;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.world.phys.Vec3;
 
-        private static boolean matches(String id, String version) {
-            return FabricLoader.getInstance().getModContainer(id).map(mod ->
-                    version.equals(mod.getMetadata().getVersion().getFriendlyString())).orElse(false);
+public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<GlauxBlockEntity, GlauxBlockEntityRenderer.State> {
+    public static final class State extends BlockEntityRenderState {
+        GlauxHeadMeshes meshes;
+        GlauxRig rig;
+        double distance;
+        float facing, yaw, pitch, roll;
+    }
+
+    @Override public State createRenderState() { return new State(); }
+
+    @Override public void extractRenderState(GlauxBlockEntity entity, State state, float tickDelta, Vec3 camera,
+                                             ModelFeatureRenderer.CrumblingOverlay overlay) {
+        BlockEntityRenderer.super.extractRenderState(entity, state, tickDelta, camera, overlay);
+        state.meshes = GlauxHeadMeshes.current;
+        state.rig = GlauxRig.current;
+        state.distance = Vec3.atCenterOf(entity.getBlockPos()).distanceToSqr(camera);
+        state.facing = (float)Math.toRadians(GlauxBlock.rotationDegrees(entity.getBlockState().getValue(GlauxBlock.FACING)));
+        GlauxVisuals.Pose pose = state.distance < 400 && !GlauxVisuals.reducedMotion() ? GlauxVisuals.pose(state.blockPos) : null;
+        double time = entity.getLevel().getGameTime() + tickDelta;
+        state.yaw = pose == null ? 0 : pose.yaw(tickDelta);
+        state.pitch = pose == null ? 0 : pose.pitch(tickDelta, time);
+        state.roll = pose == null ? 0 : pose.roll(time);
+        try (var lighting = DecorSurfaceLighting.acquire((net.minecraft.client.multiplayer.ClientLevel) entity.getLevel(), state.blockPos)) {
+            int headLight = lighting.uniformLight(GlauxBlockEntity.HEAD_RENDER_BOUNDS);
+            if (headLight >= 0) state.lightCoords = DecorSurfaceLighting.brighter(state.lightCoords, headLight);
         }
     }
 
-    // Link optional renderer classes only on the reviewed pair. Iris flattens quad normals
-    // but derives a tangent from each supplied corner normal for TRIANGLES.
-    private static final class IrisHead {
-        static RenderLayer triangles(RenderLayer base) {
-            if (!(base instanceof BlendingStateHolder original)) return null;
-            RenderLayer layer = new RenderLayer("daedalon_glaux_head", base.getVertexFormat(),
-                    VertexFormat.DrawMode.TRIANGLES, base.getExpectedBufferSize(), base.hasCrumbling(),
-                    false, base::startDrawing, base::endDrawing) {
-                @Override public Optional<RenderLayer> getAffectedOutline() { return base.getAffectedOutline(); }
-            };
-            // Preserve the cutout batch. Custom layers otherwise default to transparent in Iris.
-            ((BlendingStateHolder)layer).setTransparencyType(original.getTransparencyType());
-            return layer;
-        }
-
-        static boolean colorPass() {
-            IrisApi iris = IrisApi.getInstance();
-            return iris.isShaderPackInUse() && !iris.isRenderingShadowPass();
-        }
-
-        static boolean direct(VertexConsumer out) {
-            return out instanceof BufferBuilder;
-        }
+    @Override public void submit(State state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera) {
+        if (state.meshes == null || state.rig == null) return;
+        collector.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(
+                net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS),
+                (pose, consumer) -> render(state, pose, consumer));
     }
 
     private final Matrix4f headPose = new Matrix4f();
@@ -67,27 +68,15 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
     private final Matrix4f renderMatrix = new Matrix4f();
     private final Vector3f localVertex = new Vector3f();
     private final Matrix3f headNormal=new Matrix3f(),partNormal=new Matrix3f();
-    public GlauxBlockEntityRenderer(BlockEntityRendererFactory.Context context) { }
-    @Override public void render(GlauxBlockEntity entity,float tickDelta,MatrixStack matrices,VertexConsumerProvider buffers,int light,int overlay){
-        GlauxHeadMeshes meshes=GlauxHeadMeshes.current;GlauxRig rig=GlauxRig.current;if(meshes==null||rig==null||entity.getWorld()==null||!GlauxVisuals.inFrustum(entity.renderBounds()))return;
-        MinecraftClient client=MinecraftClient.getInstance();double distance=entity.getPos().toCenterPos().squaredDistanceTo(client.gameRenderer.getCamera().getPos());
-        GlauxVisuals.Pose pose=distance<400?GlauxVisuals.pose(entity.getPos()):null;double time=entity.getWorld().getTime()+tickDelta;
-        float yaw=pose==null||GlauxVisuals.reducedMotion()?0:pose.yaw(tickDelta),pitch=pose==null||GlauxVisuals.reducedMotion()?0:pose.pitch(tickDelta,time),roll=pose==null||GlauxVisuals.reducedMotion()?0:pose.roll(time);
-        float facing=(float)Math.toRadians(GlauxBlock.rotationDegrees(entity.getCachedState().get(GlauxBlock.FACING)));
+    public GlauxBlockEntityRenderer(BlockEntityRendererProvider.Context context) { }
+    private void render(State state, PoseStack.Pose matrices, VertexConsumer consumer) {
+        var rig = state.rig;
+        float facing = state.facing, yaw = state.yaw, pitch = state.pitch, roll = state.roll;
+        double distance = state.distance;
         Vector3f pivot=rig.pivot;
         headPose.translation(.5F, 0, .5F).rotateY(facing).translate(pivot).rotateY(yaw).rotateX(pitch).rotateZ(roll);
-        headNormal.set(matrices.peek().getNormalMatrix()).rotateY(facing).rotateY(yaw).rotateX(pitch).rotateZ(roll);
-        boolean triangles = meshes.paddedTriangles() && Layers.TRIANGLES != null && IrisHead.colorPass();
-        VertexConsumer consumer = buffers.getBuffer(triangles ? Layers.TRIANGLES : Layers.QUADS);
-        // A breaking overlay joins this consumer to a second buffer that requires quads.
-        if (triangles && !IrisHead.direct(consumer)) {
-            triangles = false;
-            consumer = buffers.getBuffer(Layers.QUADS);
-        }
-        try (DecorSurfaceLighting lighting = DecorSurfaceLighting.acquire(entity.getWorld(), entity.getPos())) {
-            int uniformLight = lighting.uniformLight(GlauxBlockEntity.HEAD_RENDER_BOUNDS);
-            int fixedLight = uniformLight < 0 ? light : DecorSurfaceLighting.brighter(light, uniformLight);
-            for (GlauxHeadMeshes.Part part : meshes.atDistance(distance)) {
+        headNormal.set(matrices.normal()).rotateY(facing).rotateY(yaw).rotateX(pitch).rotateZ(roll);
+        for (GlauxHeadMeshes.Part part : state.meshes.atDistance(distance)) {
                 partPose.set(headPose);
                 partNormal.set(headNormal);
                 int index = part.hingeIndex();
@@ -99,9 +88,8 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
                     partPose.translate(root).rotate(angle, axis).translate(-root.x, -root.y, -root.z);
                     partNormal.rotate(angle, axis);
                 }
-                renderMatrix.set(matrices.peek().getPositionMatrix()).mul(partPose);
-                emit(consumer, part.vertices(), uniformLight < 0 ? lighting : null, fixedLight, triangles);
-            }
+                renderMatrix.set(matrices.pose()).mul(partPose);
+                emit(consumer, part.vertices(), null, state.lightCoords, false);
         }
     }
     void emit(VertexConsumer out, float[] data, DecorSurfaceLighting lighting, int nativeLight, boolean triangles) {
@@ -125,11 +113,11 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
             float a = partNormal.m00() * nx + partNormal.m10() * ny + partNormal.m20() * nz;
             float b = partNormal.m01() * nx + partNormal.m11() * ny + partNormal.m21() * nz;
             float c = partNormal.m02() * nx + partNormal.m12() * ny + partNormal.m22() * nz;
-            out.vertex(px, py, pz).color(255, 255, 255, 255)
-                    .texture(data[i + 6], data[i + 7]).overlay(OverlayTexture.DEFAULT_UV)
-                    .light(light).normal(a, b, c);
+            out.addVertex(px, py, pz).setColor(255, 255, 255, 255)
+                    .setUv(data[i + 6], data[i + 7]).setOverlay(OverlayTexture.NO_OVERLAY)
+                    .setLight(light).setNormal(a, b, c);
         }
     }
-    @Override public boolean rendersOutsideBoundingBox(GlauxBlockEntity entity){return true;}
-    @Override public int getRenderDistance(){return 512;}
+    @Override public boolean shouldRenderOffScreen(){return true;}
+    @Override public int getViewDistance(){return 512;}
 }

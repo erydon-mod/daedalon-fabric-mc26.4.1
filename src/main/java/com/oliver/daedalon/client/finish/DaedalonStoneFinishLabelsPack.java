@@ -6,11 +6,11 @@ import com.oliver.daedalon.Daedalon;
 import com.oliver.daedalon.client.search.DaedalonSearchIndex;
 import com.oliver.daedalon.client.search.DaedalonSearchVocabulary;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.resource.metadata.ResourceMetadataReader;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
+import net.minecraft.resources.Identifier;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -24,21 +24,21 @@ import java.util.Map;
 import java.util.Set;
 
 /** Cached language-only overlay. Never inspects packs, textures, worlds or registries. */
-public final class DaedalonStoneFinishLabelsPack implements ResourcePack {
+public final class DaedalonStoneFinishLabelsPack implements PackResources {
     private final Map<Identifier, byte[]> resources;
 
     private DaedalonStoneFinishLabelsPack(Map<Identifier, byte[]> resources) {
         this.resources = Map.copyOf(resources);
     }
 
-    public static List<ResourcePack> append(ResourceType type, List<ResourcePack> packs) {
-        if (type != ResourceType.CLIENT_RESOURCES || !FabricLoader.getInstance().isModLoaded("erydon")) return packs;
+    public static List<PackResources> append(PackType type, List<PackResources> packs) {
+        if (type != PackType.CLIENT_RESOURCES || !FabricLoader.getInstance().isModLoaded("erydon")) return packs;
         return append(type, packs, Cached.PACK);
     }
 
-    static List<ResourcePack> append(ResourceType type, List<ResourcePack> packs, DaedalonStoneFinishLabelsPack labels) {
-        if (type != ResourceType.CLIENT_RESOURCES || labels == null || labels.resources.isEmpty()) return packs;
-        List<ResourcePack> result = new ArrayList<>(packs);
+    static List<PackResources> append(PackType type, List<PackResources> packs, DaedalonStoneFinishLabelsPack labels) {
+        if (type != PackType.CLIENT_RESOURCES || labels == null || labels.resources.isEmpty()) return packs;
+        List<PackResources> result = new ArrayList<>(packs);
         result.add(labels);
         return result;
     }
@@ -62,7 +62,7 @@ public final class DaedalonStoneFinishLabelsPack implements ResourcePack {
                     labels.addProperty(key, name + " (" + label + ")");
                 }
             });
-            if (labels.size() > 0) resources.put(Identifier.of("daedalon", "lang/" + language + ".json"),
+            if (labels.size() > 0) resources.put(Identifier.fromNamespaceAndPath("daedalon", "lang/" + language + ".json"),
                     labels.toString().getBytes(StandardCharsets.UTF_8));
         });
         return new DaedalonStoneFinishLabelsPack(resources);
@@ -107,27 +107,27 @@ public final class DaedalonStoneFinishLabelsPack implements ResourcePack {
         return Map.copyOf(languages);
     }
 
-    @Override public InputSupplier<InputStream> open(ResourceType type, Identifier id) {
-        byte[] bytes = type == ResourceType.CLIENT_RESOURCES ? resources.get(id) : null;
+    @Override public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
+        byte[] bytes = type == PackType.CLIENT_RESOURCES ? resources.get(id) : null;
         return bytes == null ? null : () -> new ByteArrayInputStream(bytes);
     }
-    @Override public InputSupplier<InputStream> openRoot(String... segments) { return null; }
-    @Override public Set<String> getNamespaces(ResourceType type) {
-        return type == ResourceType.CLIENT_RESOURCES && !resources.isEmpty() ? Set.of("daedalon") : Set.of();
+    @Override public IoSupplier<InputStream> getRootResource(String... segments) { return null; }
+    @Override public Set<String> getNamespaces(PackType type) {
+        return type == PackType.CLIENT_RESOURCES && !resources.isEmpty() ? Set.of("daedalon") : Set.of();
     }
-    @Override public void findResources(ResourceType type, String namespace, String prefix, ResultConsumer consumer) {
-        if (type != ResourceType.CLIENT_RESOURCES) return;
+    @Override public void listResources(PackType type, String namespace, String prefix, ResourceOutput consumer) {
+        if (type != PackType.CLIENT_RESOURCES) return;
         resources.forEach((id, bytes) -> {
             if (id.getNamespace().equals(namespace) && (prefix.isEmpty() || id.getPath().startsWith(prefix + "/"))) {
                 consumer.accept(id, () -> new ByteArrayInputStream(bytes));
             }
         });
     }
-    @Override public <T> T parseMetadata(ResourceMetadataReader<T> reader) { return null; }
-    @Override public net.minecraft.resource.ResourcePackInfo getInfo() {
-        return new net.minecraft.resource.ResourcePackInfo("daedalon:stone_finish_labels",
-                net.minecraft.text.Text.literal("daedalon:stone_finish_labels"),
-                net.minecraft.resource.ResourcePackSource.BUILTIN, java.util.Optional.empty());
+    @Override public <T> T getMetadataSection(MetadataSectionType<T> reader) { return null; }
+    @Override public net.minecraft.server.packs.PackLocationInfo location() {
+        return new net.minecraft.server.packs.PackLocationInfo("daedalon:stone_finish_labels",
+                net.minecraft.network.chat.Component.literal("daedalon:stone_finish_labels"),
+                net.minecraft.server.packs.repository.PackSource.BUILT_IN, java.util.Optional.empty());
     }
     @Override public void close() { }
 

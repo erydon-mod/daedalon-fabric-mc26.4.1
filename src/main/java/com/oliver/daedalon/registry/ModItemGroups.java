@@ -1,14 +1,14 @@
 package com.oliver.daedalon.registry;
 
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.text.Text;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.network.chat.Component;
 
 public final class ModItemGroups {
-    private static ItemGroup daedalon;
+    private static CreativeModeTab daedalon;
 
     private ModItemGroups() {
     }
@@ -19,19 +19,19 @@ public final class ModItemGroups {
         }
 
         daedalon = Registry.register(
-                Registries.ITEM_GROUP,
+                BuiltInRegistries.CREATIVE_MODE_TAB,
                 ModBlocks.id("daedalon"),
-                FabricItemGroup.builder()
+                FabricCreativeModeTab.builder()
                         .icon(() -> new ItemStack(ModItems.EMBLEM))
-                        .displayName(Text.translatable("itemGroup.daedalon"))
-                        .entries((context, entries) ->
+                        .title(Component.translatable("itemGroup.daedalon"))
+                        .displayItems((context, entries) ->
                                 ModItems.catalogueItems().forEach(item ->
-                                        ModItems.catalogueStacks(item).forEach(entries::add)))
+                                        ModItems.catalogueStacks(item).forEach(entries::accept)))
                         .build()
         );
     }
 
-    public static ItemGroup daedalon() {
+    public static CreativeModeTab daedalon() {
         if (daedalon == null) {
             throw new IllegalStateException(
                     "ModItemGroups.register() has not run"

@@ -1,23 +1,23 @@
 package com.oliver.daedalon.item;
 
 import com.oliver.daedalon.block.StatueBlock;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.block.Block;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemUsageContext;
-import net.minecraft.registry.Registries;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.world.event.GameEvent;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.level.gameevent.GameEvent;
 
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -32,13 +32,13 @@ public final class OlympianGodItem extends Item {
 
     private final BlockItem[] statues;
 
-    public OlympianGodItem(Settings settings, String materialPrefix) {
-        super(settings);
+    public OlympianGodItem(Properties properties, String materialPrefix) {
+        super(properties);
         statues = new BlockItem[OlympianGodCycle.SUBJECTS.size()];
         for (int i = 0; i < statues.length; i++) {
-            Identifier id = Identifier.of("daedalon", materialPrefix + "_"
+            Identifier id = Identifier.fromNamespaceAndPath("daedalon", materialPrefix + "_"
                     + OlympianGodCycle.SUBJECTS.get(i) + "_statue");
-            if (!(Registries.ITEM.get(id) instanceof BlockItem item)
+            if (!(BuiltInRegistries.ITEM.getValue(id) instanceof BlockItem item)
                     || !(item.getBlock() instanceof StatueBlock)) {
                 throw new IllegalStateException("Missing Olympian placement target: " + id);
             }
@@ -57,79 +57,79 @@ public final class OlympianGodItem extends Item {
     }
 
     public static int nextIndex(ItemStack stack) {
-        var data = stack.get(DataComponentTypes.CUSTOM_DATA);
-        return OlympianGodCycle.index(data == null ? 0 : data.copyNbt().getInt(NEXT_OLYMPIAN_NBT));
+        var data = stack.get(DataComponents.CUSTOM_DATA);
+        return OlympianGodCycle.index(data == null ? 0 : data.copyTag().getIntOr(NEXT_OLYMPIAN_NBT, 0));
     }
 
     @Override
-    public ActionResult useOnBlock(ItemUsageContext context) {
-        ItemStack selector = context.getStack();
-        if (selector.isEmpty()) return ActionResult.FAIL;
+    public InteractionResult useOn(UseOnContext context) {
+        ItemStack selector = context.getItemInHand();
+        if (selector.isEmpty()) return InteractionResult.FAIL;
 
-        var state = context.getWorld().getBlockState(context.getBlockPos());
-        SwapTargets swap = context.getSide().getAxis().isHorizontal() ? SWAP_TARGETS.get(state.getBlock()) : null;
+        var state = context.getLevel().getBlockState(context.getClickedPos());
+        SwapTargets swap = context.getClickedFace().getAxis().isHorizontal() ? SWAP_TARGETS.get(state.getBlock()) : null;
         if (swap != null) {
-            var world = context.getWorld();
-            var pos = context.getBlockPos();
+            var world = context.getLevel();
+            var pos = context.getClickedPos();
             var player = context.getPlayer();
-            if (player == null || !world.canPlayerModifyAt(player, pos)
-                    || !player.canModifyBlocks() || !player.canPlaceOn(pos, context.getSide(), selector)) {
-                return ActionResult.FAIL;
+            if (player == null || !world.mayInteract(player, pos)
+                    || !player.mayBuild() || !player.mayUseItemAt(pos, context.getClickedFace(), selector)) {
+                return InteractionResult.FAIL;
             }
-            Block target = player.isSneaking() ? swap.previous() : swap.next();
-            var replacement = target.getStateWithProperties(state);
-            if (!replacement.canPlaceAt(world, pos)) return ActionResult.FAIL;
-            if (!world.isClient) {
-                if (!world.setBlockState(pos, replacement, Block.NOTIFY_ALL)) return ActionResult.FAIL;
-                world.playSound(null, pos, replacement.getSoundGroup().getPlaceSound(), SoundCategory.BLOCKS, .5F, 1F);
-                world.emitGameEvent(player, GameEvent.BLOCK_CHANGE, pos);
+            Block target = player.isShiftKeyDown() ? swap.previous() : swap.next();
+            var replacement = target.withPropertiesOf(state);
+            if (!replacement.canSurvive(world, pos)) return InteractionResult.FAIL;
+            if (!world.isClientSide()) {
+                if (!world.setBlock(pos, replacement, Block.UPDATE_ALL)) return InteractionResult.FAIL;
+                replacement.getSounds(world).placeSound().ifPresent(sound -> world.playSound(null, pos, sound, SoundSource.BLOCKS, .5F, 1F));
+                world.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
             }
             // Editing an existing statue neither consumes the item nor changes its placement cursor.
-            return ActionResult.success(world.isClient);
+            return InteractionResult.SUCCESS;
         }
 
         int index = nextIndex(selector);
         BlockItem target = statues[index];
-        ItemStack placementStack = target.getDefaultStack();
+        ItemStack placementStack = target.getDefaultInstance();
         // Only ordinary statue state belongs to the placed model. The selector's
         // cursor, custom name and any unrelated item data remain on the selector.
-        var stateTag = selector.get(DataComponentTypes.BLOCK_STATE);
-        if (stateTag != null) placementStack.set(DataComponentTypes.BLOCK_STATE, stateTag);
+        var stateTag = selector.get(DataComponents.BLOCK_STATE);
+        if (stateTag != null) placementStack.set(DataComponents.BLOCK_STATE, stateTag);
 
-        ActionResult result = target.useOnBlock(new StatueUsageContext(context, placementStack));
-        if (result.isAccepted() && !context.getWorld().isClient) {
+        InteractionResult result = target.useOn(new StatueUsageContext(context, placementStack));
+        if (result.consumesAction() && !context.getLevel().isClientSide()) {
             var player = context.getPlayer();
-            if (player == null || !player.getAbilities().creativeMode) selector.decrement(1);
+            if (player == null || !player.getAbilities().instabuild) selector.shrink(1);
             if (!selector.isEmpty()) {
-                NbtComponent.set(DataComponentTypes.CUSTOM_DATA, selector,
+                CustomData.update(DataComponents.CUSTOM_DATA, selector,
                         tag -> tag.putInt(NEXT_OLYMPIAN_NBT, OlympianGodCycle.next(index)));
             }
-            if (player != null) player.getInventory().markDirty();
+            if (player != null) player.getInventory().setChanged();
             // Creative keeps the stack count, so explicitly publish its changed
             // NBT too. No client-only cursor can drift after a rejected placement.
-            if (player instanceof ServerPlayerEntity serverPlayer) {
-                serverPlayer.currentScreenHandler.sendContentUpdates();
+            if (player instanceof ServerPlayer serverPlayer) {
+                serverPlayer.containerMenu.broadcastChanges();
             }
         }
         return result;
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-        super.appendTooltip(stack, context, tooltip, type);
-        tooltip.add(Text.translatable("tooltip.daedalon.olympian_god.cycle").formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("tooltip.daedalon.olympian_god.swap").formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("tooltip.daedalon.olympian_god.next", nextStatueItem(stack).getName())
-                .formatted(Formatting.GRAY));
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag type) {
+        super.appendHoverText(stack, context, display, tooltip, type);
+        tooltip.accept(Component.translatable("tooltip.daedalon.olympian_god.cycle").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.daedalon.olympian_god.swap").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.daedalon.olympian_god.next", nextStatueItem(stack).getDefaultInstance().getHoverName())
+                .withStyle(ChatFormatting.GRAY));
     }
 
     private record SwapTargets(Block next, Block previous) { }
 
-    private static final class StatueUsageContext extends ItemUsageContext {
-        private StatueUsageContext(ItemUsageContext source, ItemStack stack) {
-            super(source.getWorld(), source.getPlayer(), source.getHand(), stack,
-                    new BlockHitResult(source.getHitPos(), source.getSide(), source.getBlockPos(),
-                            source.hitsInsideBlock()));
+    private static final class StatueUsageContext extends UseOnContext {
+        private StatueUsageContext(UseOnContext source, ItemStack stack) {
+            super(source.getLevel(), source.getPlayer(), source.getHand(), stack,
+                    new BlockHitResult(source.getClickLocation(), source.getClickedFace(), source.getClickedPos(),
+                            source.isInside()));
         }
     }
 }

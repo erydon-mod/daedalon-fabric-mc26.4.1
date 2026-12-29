@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -71,8 +71,8 @@ final class LanternWorldUvTest {
 
     @Test void negativeAndHugeWorldPeriodsHaveTheSameLocalTextureAndClipping() {
         List<LanternWorldUv.Patch> reference = LanternWorldUv.split(triangle(5.8, 5.8), true);
-        for (double offset : List.of(-30_000_006.0, -6.0, 6.0, 30_000_000.0)) {
-            List<LanternWorldUv.Patch> actual = LanternWorldUv.split(triangle(offset + 5.8, offset + 5.8), true);
+        for (double relative : List.of(-30_000_006.0, -6.0, 6.0, 30_000_000.0)) {
+            List<LanternWorldUv.Patch> actual = LanternWorldUv.split(triangle(relative + 5.8, relative + 5.8), true);
             assertEquals(reference.size(), actual.size());
             assertEquals(.5, totalArea(actual), EPSILON);
             assertPatches(actual);
@@ -120,7 +120,7 @@ final class LanternWorldUvTest {
                     float x = .5F + rotateX(px, pz, steps), z = .5F + rotateZ(px, pz, steps);
                     float yOffset = mount == 0 ? 0 : mount == 1 ? .5F - size / 2 : .5F - size;
                     float y = point[1] * size + yOffset;
-                    surface.add(new LanternWorldUv.Vertex(x, y, z, face.getOffsetX(), 0, face.getOffsetZ(),
+                    surface.add(new LanternWorldUv.Vertex(x, y, z, face.getStepX(), 0, face.getStepZ(),
                             LanternWorldUv.s(face, origin, x, z), LanternWorldUv.t(face, origin, y, z)));
                 }
                 assertEquals(.4 * size, Math.abs(surface.get(1).s() - surface.get(0).s()), EPSILON);

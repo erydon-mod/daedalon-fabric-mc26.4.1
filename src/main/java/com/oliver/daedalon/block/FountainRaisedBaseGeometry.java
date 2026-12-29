@@ -1,8 +1,8 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,12 +15,12 @@ public final class FountainRaisedBaseGeometry {
 
     private FountainRaisedBaseGeometry() { }
 
-    private static final class Shapes {
-        private static final VoxelShape[][] VALUES = create();
+    private static final class Cache {
+        private static final VoxelShape[][] COLLISIONS = create();
     }
 
     public static VoxelShape collision(FountainBasinBlock.Style style, FountainBasinBlock.Size size) {
-        return Shapes.VALUES[style.ordinal()][size.ordinal()];
+        return Cache.COLLISIONS[style.ordinal()][size.ordinal()];
     }
 
     public static VoxelShape outline(FountainBasinBlock.Style style, FountainBasinBlock.Size size) {
@@ -68,14 +68,14 @@ public final class FountainRaisedBaseGeometry {
             if (open) boxes.add(box(left, right, lower, upper, scale));
         }
         // Preserve strip order and simplify only once, after combining the entire profile.
-        VoxelShape shape = VoxelShapes.empty();
+        VoxelShape shape = Shapes.empty();
         for (VoxelShape box : boxes) {
-            shape = VoxelShapes.combine(shape, box, BooleanBiFunction.OR);
+            shape = Shapes.joinUnoptimized(shape, box, BooleanOp.OR);
         }
-        return shape.simplify();
+        return shape.optimize();
     }
 
     private static VoxelShape box(double left, double right, double lower, double upper, double scale) {
-        return VoxelShapes.cuboid(.5 + left * scale, 0, .5 + lower * scale, .5 + right * scale, 1, .5 + upper * scale);
+        return Shapes.create(.5 + left * scale, 0, .5 + lower * scale, .5 + right * scale, 1, .5 + upper * scale);
     }
 }

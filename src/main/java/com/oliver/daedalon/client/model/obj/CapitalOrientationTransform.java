@@ -2,13 +2,14 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.CapitalOrientation;
 import com.oliver.daedalon.block.CapitalBlock;
-import net.minecraft.block.BlockState;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.Direction;
+import net.minecraft.world.level.block.state.BlockState;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.core.Direction;
 
 /** Immutable size and orientation transforms shared by every capital material. */
-final class CapitalOrientationTransform implements RenderContext.QuadTransform {
+final class CapitalOrientationTransform implements QuadTransform {
     private static final CapitalOrientationTransform[][] CACHE = createCache();
     private static final CapitalOrientationTransform[] STANDALONE_DOUBLE =
             java.util.Arrays.stream(CapitalOrientation.values())
@@ -48,7 +49,7 @@ final class CapitalOrientationTransform implements RenderContext.QuadTransform {
 
     static CapitalOrientationTransform forState(CapitalBlock capital, BlockState state) {
         CapitalOrientation orientation = capital.orientation(state);
-        CapitalBlock.Size size = state.get(CapitalBlock.SIZE);
+        CapitalBlock.Size size = state.getValue(CapitalBlock.SIZE);
         return forStandalone(orientation, size);
     }
 
@@ -92,9 +93,9 @@ final class CapitalOrientationTransform implements RenderContext.QuadTransform {
         }
         quad.cullFace(null);
         Direction face = quad.nominalFace();
-        if (face != null) quad.nominalFace(Direction.getFacing(
-                cosine * face.getOffsetX() - sine * face.getOffsetZ(), face.getOffsetY(),
-                sine * face.getOffsetX() + cosine * face.getOffsetZ()));
+        if (face != null) quad.nominalFace(Direction.getApproximateNearest(
+                cosine * face.getStepX() - sine * face.getStepZ(), face.getStepY(),
+                sine * face.getStepX() + cosine * face.getStepZ()));
         return true;
     }
 }

@@ -2,56 +2,56 @@ package com.oliver.daedalon.block;
 
 import com.oliver.daedalon.item.LouterionBasinItem;
 import com.oliver.daedalon.registry.ModBlocks;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.Waterloggable;
-import net.minecraft.block.piston.PistonBehavior;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.fluid.Fluid;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.ItemActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
-import net.minecraft.world.WorldView;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
 
 import java.util.List;
 
 /** Shared placement and contained water for the Louterion and Pege. */
-public final class LouterionBasinBlock extends FixedDecorBlock implements Waterloggable {
+public final class LouterionBasinBlock extends FixedDecorBlock implements SimpleWaterloggedBlock {
     public static final EnumProperty<TwoSizeDecorBlock.Size> SIZE = TwoSizeDecorBlock.SIZE;
-    public static final BooleanProperty WATERLOGGED = Properties.WATERLOGGED;
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
     public static final float LARGE_SCALE = 2.0F;
 
     final LouterionBasinGeometry geometry;
 
-    public LouterionBasinBlock(Settings settings) {
-        this(settings, Style.LOUTERION_BASIN);
+    public LouterionBasinBlock(Properties properties) {
+        this(properties, Style.LOUTERION_BASIN);
     }
 
-    public LouterionBasinBlock(Settings settings, Style style) {
-        super(settings.pistonBehavior(PistonBehavior.BLOCK), style);
+    public LouterionBasinBlock(Properties properties, Style style) {
+        super(properties.pushReaction(PushReaction.IMMOVEABLE), style);
         geometry = switch (style) {
             case LOUTERION_BASIN -> LouterionBasinGeometry.LOUTERION;
             case PEGE_FOUNTAIN -> LouterionBasinGeometry.PEGE;
             default -> throw new IllegalArgumentException("Unsupported basin style " + style);
         };
-        setDefaultState(getDefaultState().with(SIZE, TwoSizeDecorBlock.Size.SMALL).with(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(SIZE, TwoSizeDecorBlock.Size.SMALL).setValue(WATERLOGGED, false));
     }
 
     public List<FountainWaterShape> waterSurfaces() {
@@ -63,111 +63,112 @@ public final class LouterionBasinBlock extends FixedDecorBlock implements Waterl
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE, WATERLOGGED);
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
-        var world = context.getWorld();
-        BlockPos pos = context.getBlockPos();
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        var world = context.getLevel();
+        BlockPos pos = context.getClickedPos();
         FluidState fluid = world.getFluidState(pos);
-        BlockState state = getDefaultState().with(WATERLOGGED, fluid.getFluid() == Fluids.WATER);
-        var properties = context.getStack().get(DataComponentTypes.BLOCK_STATE);
+        BlockState state = defaultBlockState().setValue(WATERLOGGED, fluid.getType() == Fluids.WATER);
+        var properties = context.getItemInHand().get(DataComponents.BLOCK_STATE);
         if (properties != null) {
-            state = state.with(SIZE, java.util.Objects.requireNonNullElse(properties.getValue(SIZE), TwoSizeDecorBlock.Size.SMALL));
+            state = state.setValue(SIZE, java.util.Objects.requireNonNullElse(properties.get(SIZE), TwoSizeDecorBlock.Size.SMALL));
         }
-        return canPlaceAt(state, world, pos) ? state : null;
+        return canSurvive(state, world, pos) ? state : null;
     }
 
     @Override
-    public boolean canPlaceAt(BlockState state, WorldView world, BlockPos pos) {
+    public boolean canSurvive(BlockState state, LevelReader world, BlockPos pos) {
         if (!isLarge(state)) return true;
-        for (BlockPos offset : geometry.largeOffsets) {
-            BlockPos cell = pos.add(offset);
-            if (world.isOutOfHeightLimit(cell) || !world.getWorldBorder().contains(cell)) return false;
+        for (BlockPos move : geometry.largeOffsets) {
+            BlockPos cell = pos.offset(move);
+            if (world.isOutsideBuildHeight(cell) || !world.getWorldBorder().isWithinBounds(cell)) return false;
         }
         return true;
     }
 
     @Override
-    public void onBlockAdded(BlockState state, World world, BlockPos pos, BlockState previous, boolean notify) {
-        super.onBlockAdded(state, world, pos, previous, notify);
-        if (!world.isClient && !previous.isOf(this) && isLarge(state)) occupyParts(world, pos);
+    public void onPlace(BlockState state, Level world, BlockPos pos, BlockState previous, boolean notify) {
+        super.onPlace(state, world, pos, previous, notify);
+        if (!world.isClientSide() && !previous.is(this) && isLarge(state)) occupyParts(world, pos);
     }
 
     @Override
-    public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState next, boolean moved) {
-        if (!world.isClient) {
-            if (next.isOf(this) && isLarge(next)) {
+    public void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moved) {
+        BlockState next = world.getBlockState(pos);
+        if (!world.isClientSide()) {
+            if (next.is(this) && isLarge(next)) {
                 // Also repairs accessible cells of older Large placements on their next edit.
                 occupyParts(world, pos);
             } else if (isLarge(state) && (!isLarge(next) || geometry(next) != geometry)) {
                 releaseParts(world, pos);
             }
         }
-        super.onStateReplaced(state, world, pos, next, moved);
+        super.affectNeighborsAfterRemoval(state, world, pos, moved);
     }
 
     @Override
-    public ItemActionResult onUseWithItem(net.minecraft.item.ItemStack usedStack, BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-        if (!world.isClient && isLarge(state)) occupyParts(world, pos);
-        return ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    public InteractionResult useItemOn(net.minecraft.world.item.ItemStack usedStack, BlockState state, Level world, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!world.isClientSide() && isLarge(state)) occupyParts(world, pos);
+        return InteractionResult.TRY_WITH_EMPTY_HAND;
     }
 
-    void occupyParts(World world, BlockPos anchor) {
+    void occupyParts(Level world, BlockPos anchor) {
         FountainBasinPartBlock part = ModBlocks.fountainBasinPart();
-        for (BlockPos offset : geometry.largeOffsets) {
-            BlockPos cell = anchor.add(offset);
+        for (BlockPos move : geometry.largeOffsets) {
+            BlockPos cell = anchor.offset(move);
             if (!canCheckPart(world, cell)) continue;
             BlockState existing = world.getBlockState(cell);
-            BlockState desired = part.louterionStateForOffset(offset);
+            BlockState desired = part.louterionStateForOffset(move);
             // Older Large saves had no part cells. Restore the accessible pieces
             // without touching occupied cells, forcing chunk loads, or changing water/size.
             if (existing != desired && (existing.isAir() || FountainBasinPartBlock.isOwnedBy(existing, cell, anchor))) {
-                world.setBlockState(cell, desired, Block.NOTIFY_LISTENERS | Block.FORCE_STATE | Block.SKIP_DROPS);
+                world.setBlock(cell, desired, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
             }
         }
     }
 
-    private static boolean canCheckPart(WorldView world, BlockPos cell) {
-        return !world.isOutOfHeightLimit(cell) && world.getWorldBorder().contains(cell) && world.isChunkLoaded(cell);
+    private static boolean canCheckPart(LevelReader world, BlockPos cell) {
+        return !world.isOutsideBuildHeight(cell) && world.getWorldBorder().isWithinBounds(cell) && world.hasChunkAt(cell);
     }
 
-    private void releaseParts(World world, BlockPos anchor) {
-        for (BlockPos offset : geometry.largeOffsets) {
-            BlockPos cell = anchor.add(offset);
+    private void releaseParts(Level world, BlockPos anchor) {
+        for (BlockPos move : geometry.largeOffsets) {
+            BlockPos cell = anchor.offset(move);
             if (!canCheckPart(world, cell)) continue;
             BlockState existing = world.getBlockState(cell);
             if (FountainBasinPartBlock.isLouterionPart(existing) && FountainBasinPartBlock.isOwnedBy(existing, cell, anchor)) {
-                BlockState released = existing.get(FountainBasinPartBlock.WATERLOGGED)
-                        ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState();
-                world.setBlockState(cell, released, Block.NOTIFY_ALL | Block.SKIP_DROPS);
+                BlockState released = existing.getValue(FountainBasinPartBlock.WATERLOGGED)
+                        ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                world.setBlock(cell, released, Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
             }
         }
     }
 
     @Override
-    public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        boolean wet = state.get(WATERLOGGED);
+    public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+        boolean wet = state.getValue(WATERLOGGED);
         return isLarge(state) ? geometry.part(wet, 0, 0, 0) : geometry.outline(false, wet);
     }
 
     @Override
-    public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         return isLarge(state) ? geometry.part(false, 0, 0, 0) : geometry.collision(false);
     }
 
     @Override
-    public ItemStack getPickStack(WorldView world, BlockPos pos, BlockState state) {
+    public ItemStack getCloneItemStack(LevelReader world, BlockPos pos, BlockState state, boolean includeData) {
         if (isLarge(state) && asItem() instanceof LouterionBasinItem basinItem) {
             return basinItem.largeStack();
         }
-        return super.getPickStack(world, pos, state);
+        return super.getCloneItemStack(world, pos, state, includeData);
     }
 
     public static boolean isLarge(BlockState state) {
-        return state.getBlock() instanceof LouterionBasinBlock && state.get(SIZE) == TwoSizeDecorBlock.Size.LARGE;
+        return state.getBlock() instanceof LouterionBasinBlock && state.getValue(SIZE) == TwoSizeDecorBlock.Size.LARGE;
     }
 
     public static VoxelShape fullCollisionShape(BlockState state) {
@@ -175,21 +176,21 @@ public final class LouterionBasinBlock extends FixedDecorBlock implements Waterl
     }
 
     @Override
-    public boolean canFillWithFluid(PlayerEntity player, BlockView world, BlockPos pos, BlockState state, Fluid fluid) {
-        return !state.get(WATERLOGGED) && fluid == Fluids.WATER;
+    public boolean canPlaceLiquid(net.minecraft.world.entity.LivingEntity player, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
+        return !state.getValue(WATERLOGGED) && fluid.getType() == Fluids.WATER;
     }
 
     @Override
-    public boolean tryFillWithFluid(WorldAccess world, BlockPos pos, BlockState state, FluidState fluid) {
-        if (!canFillWithFluid(null, world, pos, state, fluid.getFluid())) return false;
+    public boolean placeLiquid(LevelAccessor world, BlockPos pos, BlockState state, FluidState fluid) {
+        if (!canPlaceLiquid(null, world, pos, state, fluid)) return false;
         // The contained surface is drawn by the OBJ model. Leave the world fluid empty.
-        return world.isClient() || world.setBlockState(pos, state.with(WATERLOGGED, true), Block.NOTIFY_ALL);
+        return world.isClientSide() || world.setBlock(pos, state.setValue(WATERLOGGED, true), Block.UPDATE_ALL);
     }
 
     @Override
-    public ItemStack tryDrainFluid(PlayerEntity player, WorldAccess world, BlockPos pos, BlockState state) {
-        if (!state.get(WATERLOGGED)) return ItemStack.EMPTY;
-        if (!world.isClient() && !world.setBlockState(pos, state.with(WATERLOGGED, false), Block.NOTIFY_ALL)) {
+    public ItemStack pickupBlock(net.minecraft.world.entity.LivingEntity player, LevelAccessor world, BlockPos pos, BlockState state) {
+        if (!state.getValue(WATERLOGGED)) return ItemStack.EMPTY;
+        if (!world.isClientSide() && !world.setBlock(pos, state.setValue(WATERLOGGED, false), Block.UPDATE_ALL)) {
             return ItemStack.EMPTY;
         }
         return new ItemStack(Items.WATER_BUCKET);

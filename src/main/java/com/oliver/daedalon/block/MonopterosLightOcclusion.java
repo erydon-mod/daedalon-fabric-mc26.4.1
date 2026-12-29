@@ -1,8 +1,8 @@
 package com.oliver.daedalon.block;
 
 import com.oliver.daedalon.block.MonopterosBlock.Diameter;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.Direction;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Direction;
 
 /** Block-light barriers for the links between Minecraft's block-sized light samples. */
 public final class MonopterosLightOcclusion {
@@ -32,14 +32,14 @@ public final class MonopterosLightOcclusion {
 
     private static int mask(BlockState state) {
         if (state.getBlock() instanceof MonopterosPartBlock) {
-            int profile = state.get(MonopterosPartBlock.LIGHT_PROFILE);
+            int profile = state.getValue(MonopterosPartBlock.LIGHT_PROFILE);
             if (profile == 0) return 0; // A saved helper awaits its owner's diameter.
             return Masks.BY_DIAMETER[profile - 1][MonopterosGeometry.index(
-                    state.get(MonopterosPartBlock.X) - RADIUS, state.get(MonopterosPartBlock.Y),
-                    state.get(MonopterosPartBlock.Z) - RADIUS)];
+                    state.getValue(MonopterosPartBlock.X) - RADIUS, state.getValue(MonopterosPartBlock.Y),
+                    state.getValue(MonopterosPartBlock.Z) - RADIUS)];
         }
         if (state.getBlock() instanceof MonopterosBlock) {
-            return Masks.BY_DIAMETER[state.get(MonopterosBlock.DIAMETER).ordinal()][MonopterosGeometry.index(0, 0, 0)];
+            return Masks.BY_DIAMETER[state.getValue(MonopterosBlock.DIAMETER).ordinal()][MonopterosGeometry.index(0, 0, 0)];
         }
         return 0;
     }
@@ -71,10 +71,10 @@ public final class MonopterosLightOcclusion {
             boolean inside = inside(diameter, x + 0.5, y + 0.5, z + 0.5);
             int mask = 0;
             for (Direction direction : Direction.values()) {
-                int adjacentY = y + direction.getOffsetY();
+                int adjacentY = y + direction.getStepY();
                 if (adjacentY < 0) continue; // The opening below the rim passes light.
-                boolean adjacentInside = inside(diameter, x + direction.getOffsetX() + 0.5,
-                        adjacentY + 0.5, z + direction.getOffsetZ() + 0.5);
+                boolean adjacentInside = inside(diameter, x + direction.getStepX() + 0.5,
+                        adjacentY + 0.5, z + direction.getStepZ() + 0.5);
                 if (inside != adjacentInside) mask |= bit(direction);
             }
             return (byte) mask;

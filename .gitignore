@@ -102,3 +102,6 @@ bin/
 /dist/
 /nbdist/
 /.nb-gradle/
+
+# Fabric Loader test cache
+.fabric/

@@ -1,11 +1,11 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.StringIdentifiable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.util.StringRepresentable;
 
 import java.util.List;
 
@@ -53,7 +53,7 @@ public final class FountainBowlModel {
     public static double containedWaterHeight(BlockPos anchorPos,
                                               double baseY,
                                               Size size,
-                                              Box box) {
+                                              AABB box) {
         return containedWaterHeight(anchorPos, baseY, Style.GOTHIC, size, box);
     }
 
@@ -61,7 +61,7 @@ public final class FountainBowlModel {
                                               double baseY,
                                               Style style,
                                               Size size,
-                                              Box box) {
+                                              AABB box) {
         double bottom = anchorPos.getY() + baseY + style.waterFloorY(size);
         double surface = anchorPos.getY() + baseY + style.waterSurfaceY(size);
         if (box.maxY <= bottom + WATER_INTERSECTION_EPSILON
@@ -102,10 +102,10 @@ public final class FountainBowlModel {
                         style.waterSurfaceY(size),
                         false
                 );
-                result[style.ordinal()][size.ordinal()] = VoxelShapes.combine(
+                result[style.ordinal()][size.ordinal()] = Shapes.joinUnoptimized(
                         COLLISION_SHAPES[style.ordinal()][size.ordinal()],
                         waterSurface,
-                        BooleanBiFunction.OR
+                        BooleanOp.OR
                 );
             }
         }
@@ -181,7 +181,7 @@ public final class FountainBowlModel {
     }
 
     /** Player-facing debug values for the number of installed bowl tiers. */
-    public enum TierCount implements StringIdentifiable {
+    public enum TierCount implements StringRepresentable {
         NONE("none", List.of()),
         ONE("one", List.of(Size.SMALL)),
         TWO("two", List.of(Size.MEDIUM, Size.SMALL)),
@@ -206,7 +206,7 @@ public final class FountainBowlModel {
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return name;
         }
 

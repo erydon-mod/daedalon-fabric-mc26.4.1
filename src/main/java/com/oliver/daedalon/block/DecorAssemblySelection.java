@@ -1,8 +1,8 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +11,7 @@ import java.util.List;
 public final class DecorAssemblySelection {
     private DecorAssemblySelection() {}
 
-    public static List<BlockPos> cells(BlockView world, BlockPos hit) {
+    public static List<BlockPos> cells(BlockGetter world, BlockPos hit) {
         BlockState state = world.getBlockState(hit);
         BlockPos anchor = hit;
         if (state.getBlock() instanceof MonopterosPartBlock) {
@@ -25,26 +25,26 @@ public final class DecorAssemblySelection {
         BlockState owner = world.getBlockState(anchor);
         if (LouterionBasinBlock.isLarge(owner)) {
             List<BlockPos> cells = new ArrayList<>();
-            cells.add(anchor.toImmutable());
-            for (BlockPos offset : LouterionBasinBlock.geometry(owner).largeOffsets) {
-                BlockPos pos = anchor.add(offset);
+            cells.add(anchor.immutable());
+            for (BlockPos relative : LouterionBasinBlock.geometry(owner).largeOffsets) {
+                BlockPos pos = anchor.offset(relative);
                 var part=world.getBlockState(pos);
                 if (isVisibleHelper(world,anchor,owner,pos,part)) cells.add(pos);
             }
             return List.copyOf(cells);
         }
         boolean dome = owner.getBlock() instanceof MonopterosBlock;
-        boolean obelisk = owner.getBlock() instanceof SizedDecorBlock && owner.get(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE;
+        boolean obelisk = owner.getBlock() instanceof SizedDecorBlock && owner.getValue(SizedDecorBlock.SIZE) == SizedDecorBlock.Size.LARGE;
         if (!dome && !obelisk && !(owner.getBlock() instanceof FountainBasinBlock)) return List.of();
 
         int radius = dome ? MonopterosGeometry.RADIUS : obelisk ? ObeliskPartsGeometry.RADIUS : FountainBasinGeometry.PART_RADIUS;
         int height = dome ? MonopterosGeometry.HEIGHT_CELLS : obelisk ? ObeliskPartsGeometry.HEIGHT : FountainBasinGeometry.MAX_PART_Y + 1;
         List<BlockPos> cells = new ArrayList<>();
-        cells.add(anchor.toImmutable());
+        cells.add(anchor.immutable());
         for (int y = 0; y < height; y++) {
             for (int z = -radius; z <= radius; z++) {
                 for (int x = -radius; x <= radius; x++) {
-                    BlockPos pos = anchor.add(x, y, z);
+                    BlockPos pos = anchor.offset(x, y, z);
                     BlockState part = world.getBlockState(pos);
                     if (isVisibleHelper(world,anchor,owner,pos,part)) {
                         cells.add(pos);
@@ -55,7 +55,7 @@ public final class DecorAssemblySelection {
         return List.copyOf(cells);
     }
 
-    private static boolean isVisibleHelper(BlockView world,BlockPos anchor,BlockState owner,BlockPos pos,BlockState part) {
-        return DecorAssemblyShapes.isOwnedHelper(part,pos,anchor,owner) && !part.getOutlineShape(world,pos).isEmpty();
+    private static boolean isVisibleHelper(BlockGetter world,BlockPos anchor,BlockState owner,BlockPos pos,BlockState part) {
+        return DecorAssemblyShapes.isOwnedHelper(part,pos,anchor,owner) && !part.getShape(world,pos).isEmpty();
     }
 }

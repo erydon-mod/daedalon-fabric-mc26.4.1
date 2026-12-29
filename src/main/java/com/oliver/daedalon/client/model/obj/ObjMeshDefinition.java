@@ -4,9 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -43,7 +43,7 @@ record ObjMeshDefinition(Identifier definitionId,
         Resource resource = resourceManager.getResource(definitionId)
                 .orElseThrow(() -> new IOException("Missing OBJ mesh definition " + definitionId));
 
-        try (Reader reader = resource.getReader()) {
+        try (Reader reader = resource.openAsReader()) {
             JsonElement root = JsonParser.parseReader(reader);
             if (!root.isJsonObject()) {
                 throw new IOException("OBJ mesh definition " + definitionId + " must contain a JSON object");
@@ -88,7 +88,7 @@ record ObjMeshDefinition(Identifier definitionId,
             }
 
             if (particle == null) {
-                particle = overrides.values().stream().findFirst().orElse(Identifier.of("minecraft", "missingno"));
+                particle = overrides.values().stream().findFirst().orElse(Identifier.fromNamespaceAndPath("minecraft", "missingno"));
             }
 
             validateTransform(scale, translate, definitionId);

@@ -1,12 +1,12 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -34,7 +34,7 @@ final class FriezeSurfaceProjectionTest {
         int checked = 0;
         for (String style : List.of("corinthian", "ionic", "gothic", "byzantine")) {
             var definition = ObjMeshDefinition.load(resources,
-                    Identifier.of("daedalon", "models/mesh/" + style + "_frieze.json"));
+                    Identifier.fromNamespaceAndPath("daedalon", "models/mesh/" + style + "_frieze.json"));
             assertTrue(definition.forceUvProjection());
             assertTrue(definition.faceOrientedUvs());
             assertEquals(6, definition.boxProjectionSpan());
@@ -139,7 +139,7 @@ final class FriezeSurfaceProjectionTest {
     }
 
     private static ResourceManager resources() {
-        ResourcePack pack = (ResourcePack) Proxy.newProxyInstance(ResourcePack.class.getClassLoader(), new Class<?>[]{ResourcePack.class},
+        PackResources pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
                 (proxy, method, args) -> method.getName().equals("getId") ? "actual frieze source assets" : null);
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class<?>[]{ResourceManager.class},
                 (proxy, method, args) -> {

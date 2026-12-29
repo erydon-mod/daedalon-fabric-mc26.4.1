@@ -10,11 +10,9 @@
           "name": "daedalon:chalstrom_aged_kynara_finial"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

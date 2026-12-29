@@ -2,8 +2,8 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.CapitalOrientation;
 import com.oliver.daedalon.block.CapitalBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;

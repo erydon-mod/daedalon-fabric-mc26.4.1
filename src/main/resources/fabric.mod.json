@@ -23,19 +23,12 @@
       "com.oliver.daedalon.DaedalonClient",
       "com.oliver.daedalon.client.glaux.GlauxClient"
     ],
-    "emi": [
-      "com.oliver.daedalon.compat.emi.DaedalonEmiPlugin"
-    ],
     "rei_client": [
       "com.oliver.daedalon.compat.rei.DaedalonReiClientPlugin"
     ]
   },
   "mixins": [
     "daedalon.mixins.json",
-    {
-      "config": "daedalon-packed-terrain.mixins.json",
-      "environment": "client"
-    },
     {
       "config": "daedalon-texture-alias.mixins.json",
       "environment": "client"
@@ -46,26 +39,24 @@
     }
   ],
   "depends": {
-    "fabricloader": ">=0.19.3",
-    "fabric-api": ">=0.116.12+1.21.1",
-    "minecraft": "1.21.1",
-    "java": ">=21"
-  },
-  "recommends": {
-    "sodium": "*",
-    "iris": "*"
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.170.1+26.4.1",
+    "minecraft": "26.4.1",
+    "java": ">=25"
   },
   "suggests": {
     "modmenu": "*"
   },
   "custom": {
     "erydon:texture_alias_resolver": 1,
-    "erydon:rei_tag_loading": ["16.0.799"],
     "erydon:family_compatibility_generation": 3,
     "modmenu": {
       "links": {
         "modmenu.discord": "https://discord.gg/MaqUvVgTFm"
       }
-    }
+    },
+    "erydon:rei_tag_loading": [
+      "26.4.827"
+    ]
   }
 }

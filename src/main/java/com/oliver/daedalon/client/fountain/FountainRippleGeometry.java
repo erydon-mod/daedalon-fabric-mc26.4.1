@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.fountain;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /** One upward-facing, water-aligned quad. No camera rotation or per-frame allocations. */
 final class FountainRippleGeometry {
@@ -17,6 +17,6 @@ final class FountainRippleGeometry {
 
     private static void vertex(VertexConsumer vertices, float x, float y, float z, float u, float v,
                                float red, float green, float blue, float alpha, int light) {
-        vertices.vertex(x, y, z).texture(u, v).color(red, green, blue, alpha).light(light);
+        vertices.addVertex(x, y, z).setUv(u, v).setColor(red, green, blue, alpha).setLight(light);
     }
 }

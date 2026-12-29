@@ -4,22 +4,22 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.oliver.daedalon.block.FinialBlock;
 import com.oliver.daedalon.block.FinialSupport;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.particle.ParticleManager;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockGetter;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** Preserve vanilla debris while bounding only automatically fitted finial bases. */
-@Mixin(ParticleManager.class)
+@Mixin(ClientLevel.class)
 abstract class FinialBreakParticlesMixin {
-    @WrapOperation(method="addBlockBreakParticles",at=@At(value="INVOKE",
-            target="Lnet/minecraft/block/BlockState;getOutlineShape(Lnet/minecraft/world/BlockView;Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/util/shape/VoxelShape;"))
-    private VoxelShape daedalon$boundedFinialDebris(BlockState state,BlockView world,BlockPos pos,
+    @WrapOperation(method="addDestroyBlockEffect",at=@At(value="INVOKE",
+            target="Lnet/minecraft/world/level/block/state/BlockState;getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/shapes/VoxelShape;"))
+    private VoxelShape daedalon$boundedFinialDebris(BlockState state,BlockGetter world,BlockPos pos,
                                                    Operation<VoxelShape> original) {
-        return state.getBlock() instanceof FinialBlock finial && state.get(FinialBlock.SUPPORT)!=FinialSupport.Profile.NONE
+        return state.getBlock() instanceof FinialBlock finial && state.getValue(FinialBlock.SUPPORT)!=FinialSupport.Profile.NONE
                 ? finial.getBreakParticleShape(state) : original.call(state,world,pos);
     }
 }

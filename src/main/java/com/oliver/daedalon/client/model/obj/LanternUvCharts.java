@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model.obj;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import org.joml.Vector3d;
 
 import java.util.Arrays;
@@ -24,8 +24,8 @@ final class LanternUvCharts {
             double x = p.x() - .5, y = p.y() - .5, z = p.z() - .5;
             // Rotate the chart normal onto its box face. This is a rigid rotation
             // in the slope direction, so a diagonal course keeps its true length.
-            double depth = x * face.getOffsetX() + y * face.getOffsetY() + z * face.getOffsetZ();
-            double cosine = nx * face.getOffsetX() + ny * face.getOffsetY() + nz * face.getOffsetZ();
+            double depth = x * face.getStepX() + y * face.getStepY() + z * face.getStepZ();
+            double cosine = nx * face.getStepX() + ny * face.getStepY() + nz * face.getStepZ();
             double delta = (anchor - depth - nx * x - ny * y - nz * z) / (1 + cosine);
             x += nx * delta;
             y += ny * delta;
@@ -94,7 +94,7 @@ final class LanternUvCharts {
             Direction axis = axis(n);
             boolean flat = cardinal(n);
             if (flat) {
-                n.set(axis.getOffsetX(), axis.getOffsetY(), axis.getOffsetZ());
+                n.set(axis.getStepX(), axis.getStepY(), axis.getStepZ());
             }
             double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
             int tail = 1;
@@ -104,9 +104,9 @@ final class LanternUvCharts {
                 int index = queue[head];
                 for (var ref : mesh.faces().get(index).vertices()) {
                     var p = positions.get(ref.positionIndex());
-                    double depth = (n.x + axis.getOffsetX()) * (p.x() - .5)
-                            + (n.y + axis.getOffsetY()) * (p.y() - .5)
-                            + (n.z + axis.getOffsetZ()) * (p.z() - .5);
+                    double depth = (n.x + axis.getStepX()) * (p.x() - .5)
+                            + (n.y + axis.getStepY()) * (p.y() - .5)
+                            + (n.z + axis.getStepZ()) * (p.z() - .5);
                     min = Math.min(min, depth);
                     max = Math.max(max, depth);
                 }

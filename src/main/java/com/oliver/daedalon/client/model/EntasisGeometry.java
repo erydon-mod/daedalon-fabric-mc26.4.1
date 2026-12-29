@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model;
 
 import com.oliver.daedalon.block.EntasisProfile;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +24,7 @@ final class EntasisGeometry {
             COSINES[i] = Math.cos(angle);
             SINES[i] = Math.sin(angle);
             double middle = angle + Math.PI / SEGMENTS;
-            SIDE_DIRECTIONS[i] = Direction.getFacing(Math.cos(middle), 0, Math.sin(middle));
+            SIDE_DIRECTIONS[i] = Direction.getApproximateNearest(Math.cos(middle), 0, Math.sin(middle));
         }
     }
 
@@ -153,7 +153,7 @@ final class EntasisGeometry {
             default -> x;
         };
         double v = direction.getAxis().isHorizontal() ? 1 - y : z;
-        return vertex(x, y, z, u, v, direction.getOffsetX(), direction.getOffsetY(), direction.getOffsetZ());
+        return vertex(x, y, z, u, v, direction.getStepX(), direction.getStepY(), direction.getStepZ());
     }
 
     private static Vertex vertex(double x, double y, double z, double u, double v, double nx, double ny, double nz) {

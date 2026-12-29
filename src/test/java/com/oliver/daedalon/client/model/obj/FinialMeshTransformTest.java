@@ -2,9 +2,9 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.FinialSupport;
 import com.oliver.daedalon.block.TwoSizeDecorBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,14 +57,14 @@ final class FinialMeshTransformTest {
     @Test void mountedBaseUsesSquareTexelsOnDiagonalAndSlopingFaces() {
         for (double yaw : new double[]{0, Math.PI/4, Math.PI/2}) {
             for (double slope : new double[]{0, .5, 1, 2}) {
-                var normal = new Vec3d(slope*Math.cos(yaw), -1, slope*Math.sin(yaw)).normalize();
-                for (Vec3d face : new Vec3d[]{normal, new Vec3d(0,1,0), new Vec3d(Math.cos(yaw),0,Math.sin(yaw))}) {
+                var normal = new Vec3(slope*Math.cos(yaw), -1, slope*Math.sin(yaw)).normalize();
+                for (Vec3 face : new Vec3[]{normal, new Vec3(0,1,0), new Vec3(Math.cos(yaw),0,Math.sin(yaw))}) {
                     var axes = FinialBaseMesh.textureAxes(face, yaw);
                     assertEquals(1, axes.u().length(), 1e-9);
                     assertEquals(1, axes.v().length(), 1e-9);
-                    assertEquals(0, axes.u().dotProduct(axes.v()), 1e-9);
-                    assertEquals(0, axes.u().dotProduct(face), 1e-9);
-                    assertEquals(0, axes.v().dotProduct(face), 1e-9);
+                    assertEquals(0, axes.u().dot(axes.v()), 1e-9);
+                    assertEquals(0, axes.u().dot(face), 1e-9);
+                    assertEquals(0, axes.v().dot(face), 1e-9);
                     if (face.y == 0) assertEquals(-1, axes.v().y, 1e-9);
                 }
             }

@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Direction;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -21,11 +21,11 @@ final class BenchSeatProjectionTest {
                                                            boolean packaged) throws Exception {
         var resources = packaged ? MeshTestResources.packaged() : MeshTestResources.reference();
         for (String size : List.of("2m", "3m", "4m", "item")) {
-            var id = Identifier.of("daedalon", "models/mesh/" + model + "_" + size + ".json");
+            var id = Identifier.fromNamespaceAndPath("daedalon", "models/mesh/" + model + "_" + size + ".json");
             var definition = ObjMeshDefinition.load(resources, id);
             if (packaged) {
                 var expected = Path.of("src/main/optimized-meshes", model + "_" + size + ".obj");
-                try (var input = resources.getResource(definition.objId()).orElseThrow().getInputStream()) {
+                try (var input = resources.getResource(definition.objId()).orElseThrow().open()) {
                     assertTrue(Arrays.equals(Files.readAllBytes(expected), input.readAllBytes()),
                             id + " must use the reviewed render mesh in the packaged regression");
                 }

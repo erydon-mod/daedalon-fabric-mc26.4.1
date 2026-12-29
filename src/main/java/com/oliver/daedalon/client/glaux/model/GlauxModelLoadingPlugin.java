@@ -6,26 +6,29 @@ import com.oliver.daedalon.client.model.obj.MonopterosRenderBounds;
 import com.oliver.daedalon.glaux.GlauxBlock;
 import com.oliver.daedalon.glaux.GlauxShape;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.client.render.model.BakedModel;
-import net.minecraft.client.render.model.BakedQuad;
-import net.minecraft.client.render.model.Baker;
-import net.minecraft.client.render.model.ModelBakeSettings;
-import net.minecraft.client.render.model.UnbakedModel;
-import net.minecraft.client.render.model.json.ModelOverrideList;
-import net.minecraft.client.render.model.json.ModelTransformation;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.util.SpriteIdentifier;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.BlockRenderView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.fabricmc.fabric.api.client.renderer.v1.model.FabricBlockStateModel;
+import net.fabricmc.fabric.api.client.model.loading.v1.wrapper.WrapperBlockStateModel;
+import com.oliver.daedalon.client.model.obj.ObjMeshBakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.ModelBaker;
+import net.minecraft.client.renderer.block.dispatch.ModelState;
+import net.minecraft.client.resources.model.UnbakedModel;
+
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 
 import java.util.Collection;
 import java.util.List;
@@ -35,85 +38,86 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class GlauxModelLoadingPlugin {
-    private static final Identifier DISPLAY=Identifier.of("daedalon","block/mesh/glaux_display");
-    private static final Identifier UPPER_BODY = Identifier.of("daedalon", "block/glaux/glaux_body_upper");
+    private static final Identifier DISPLAY=Identifier.fromNamespaceAndPath("daedalon","block/mesh/glaux_display");
+    private static final Identifier UPPER_BODY = Identifier.fromNamespaceAndPath("daedalon", "block/glaux/glaux_body_upper");
     private GlauxModelLoadingPlugin() { }
     public static void register() {
-        PreparableModelLoadingPlugin.register((manager,executor)->CompletableFuture.supplyAsync(()->{try{return GlauxObjBridge.prepare(manager);}catch(Exception e){throw new CompletionException(e);}},executor),(prepared,context)->{
-            context.resolveModel().register(request->{String path=request.id().getPath();if(!request.id().getNamespace().equals("daedalon"))return null;
-                String kind=switch(path){case "block/glaux/glaux_body_lower"->"body_lower";case "block/glaux/glaux_body_upper"->"body_upper";case "item/glaux"->"item";default->null;};
-                return kind==null?null:new Model(prepared,kind,request.id());
+        PreparableModelLoadingPlugin.register((shared, executor) -> CompletableFuture.supplyAsync(() -> {
+            try {
+                return GlauxObjBridge.prepare(shared.resourceManager());
+            } catch (Exception exception) {
+                throw new CompletionException(exception);
+            }
+        }, executor), (prepared, context) -> {
+            var models = new java.util.concurrent.ConcurrentHashMap<String, ObjMeshBakedModel>();
+            context.modifyBlockModelAfterBake().register((original, info) -> {
+                if (!(info.state().getBlock() instanceof GlauxBlock)) return original;
+                var baker = info.baker();
+                var display = baker.getModel(DISPLAY);
+                Function<Material,TextureAtlasSprite> getter = material -> baker.materials().get(material, display).sprite();
+                GlauxHeadMeshes.current = prepared.heads(getter);
+                var upper = models.computeIfAbsent("body_upper", name ->
+                        prepared.staticModel(name, display.getTopTransforms(), getter, UPPER_BODY));
+                if (info.state().getValue(GlauxBlock.HALF) == DoubleBlockHalf.UPPER) return new Facing(upper, null);
+                var lower = models.computeIfAbsent("body_lower", name ->
+                        prepared.staticModel(name, display.getTopTransforms(), getter, DISPLAY));
+                return new Facing(lower, upper);
+            });
+            context.modifyItemModelAfterBake().register((original, info) -> {
+                if (!info.itemId().equals(com.oliver.daedalon.glaux.GlauxRegistry.ID)) return original;
+                var baker = info.bakingContext().blockModelBaker();
+                var display = baker.getModel(DISPLAY);
+                return prepared.staticModel("item", display.getTopTransforms(),
+                        material -> baker.materials().get(material, display).sprite(), DISPLAY).itemModel();
             });
         });
     }
-    private record Model(GlauxObjBridge.Prepared prepared,String kind,Identifier modelId) implements UnbakedModel {
-        @Override public Collection<Identifier> getModelDependencies(){return kind.equals("body_lower") ? List.of(DISPLAY, UPPER_BODY) : List.of(DISPLAY);}
-        @Override public void setParents(Function<Identifier,UnbakedModel> loader) { }
-        @Override public BakedModel bake(Baker baker,Function<SpriteIdentifier,Sprite> getter,ModelBakeSettings settings) {
-            BakedModel metadata=baker.bake(DISPLAY,settings);
-            GlauxHeadMeshes.current=prepared.heads(getter);
-            BakedModel baked=prepared.staticModel(kind,metadata,getter,modelId);
-            if (kind.equals("item")) return baked;
-            BakedModel upper = kind.equals("body_lower") ? baker.bake(UPPER_BODY, settings) : null;
-            return new Facing(baked, upper);
-        }
-    }
-    private static final class Facing implements BakedModel,FabricBakedModel {
-        private final BakedModel delegate;
-        private final BakedModel upper;
-        private static final RenderContext.QuadTransform RAISE = quad -> {
+    private static final class Facing extends WrapperBlockStateModel {
+        private final ObjMeshBakedModel upper;
+        private static final QuadTransform RAISE = quad -> {
             for (int i = 0; i < 4; i++) quad.pos(i, quad.x(i), quad.y(i) + 1, quad.z(i));
             return true;
         };
-        private Facing(BakedModel delegate, BakedModel upper) {
-            this.delegate = delegate;
+        private Facing(ObjMeshBakedModel delegate, ObjMeshBakedModel upper) {
+            super(delegate);
             this.upper = upper;
         }
-        @Override public boolean isVanillaAdapter(){return false;}
-        @Override public void emitBlockQuads(BlockRenderView world,BlockState state,BlockPos pos,Supplier<Random> random,RenderContext context){
-            BlockPos upperPos = upper != null && world != null ? pos.up() : null;
-            BlockState upperState = state.get(GlauxBlock.HALF) == DoubleBlockHalf.LOWER
-                    ? state.with(GlauxBlock.HALF, DoubleBlockHalf.UPPER) : state;
+        @Override public Object createGeometryKey(BlockAndTintGetter world, BlockPos pos, BlockState state, RandomSource random) { return null; }
+        @Override public void emitQuads(QuadEmitter context, BlockAndTintGetter world, BlockPos pos, BlockState state,
+                                        RandomSource random, java.util.function.Predicate<Direction> cullTest) {
+            BlockPos upperPos = upper != null && world != null ? pos.above() : null;
+            BlockState upperState = state.getValue(GlauxBlock.HALF) == DoubleBlockHalf.LOWER
+                    ? state.setValue(GlauxBlock.HALF, DoubleBlockHalf.UPPER) : state;
             boolean sharedCell = upperPos != null && world.getBlockState(upperPos) != upperState;
-            MonopterosRenderBounds.mark(pos, sharedCell ? GlauxShape.bounds(state.get(GlauxBlock.FACING))
-                    : state.getOutlineShape(world, pos).getBoundingBox());
-            emitBody(world, state, pos, random, context);
+            MonopterosRenderBounds.mark(pos, sharedCell ? GlauxShape.bounds(state.getValue(GlauxBlock.FACING))
+                    : state.getShape(world, pos).bounds());
+            emitBody((ObjMeshBakedModel) wrapped, world, state, pos, random, context);
             if (sharedCell) {
                 context.pushTransform(RAISE);
                 try {
-                    if (upper instanceof Facing body) body.emitBody(world, upperState, upperPos, random, context);
-                    else ((FabricBakedModel) upper).emitBlockQuads(world, upperState, upperPos, random, context);
+                    emitBody(upper, world, upperState, upperPos, random, context);
                 } finally {
                     context.popTransform();
                 }
             }
         }
-        private void emitBody(BlockRenderView world, BlockState state, BlockPos pos, Supplier<Random> random,
-                              RenderContext context) {
+        private void emitBody(ObjMeshBakedModel delegate, BlockAndTintGetter world, BlockState state, BlockPos pos, RandomSource random,
+                              QuadEmitter context) {
             DecorSurfaceLighting.emit(world, pos, context, () -> {
-                context.pushTransform(Turn.CACHE[state.get(GlauxBlock.FACING).getHorizontal()]);
+                context.pushTransform(Turn.CACHE[state.getValue(GlauxBlock.FACING).get2DDataValue()]);
                 try {
-                    ((FabricBakedModel) delegate).emitBlockQuads(world, state, pos, random, context);
+                    delegate.emitQuads(context, world, pos, state, random, direction -> false);
                 } finally {
                     context.popTransform();
                 }
             });
         }
-        @Override public void emitItemQuads(ItemStack stack,Supplier<Random> random,RenderContext context){((FabricBakedModel)delegate).emitItemQuads(stack,random,context);}
-        @Override public List<BakedQuad> getQuads(BlockState state,Direction face,Random random){return delegate.getQuads(state,face,random);}
-        @Override public boolean useAmbientOcclusion(){return delegate.useAmbientOcclusion();}
-        @Override public boolean hasDepth(){return delegate.hasDepth();}
-        @Override public boolean isSideLit(){return delegate.isSideLit();}
-        @Override public boolean isBuiltin(){return delegate.isBuiltin();}
-        @Override public Sprite getParticleSprite(){return delegate.getParticleSprite();}
-        @Override public ModelTransformation getTransformation(){return delegate.getTransformation();}
-        @Override public ModelOverrideList getOverrides(){return delegate.getOverrides();}
     }
-    private static final class Turn implements RenderContext.QuadTransform {
+    private static final class Turn implements QuadTransform {
         private static final Turn[] CACHE=new Turn[4];
-        static{for(Direction d:Direction.Type.HORIZONTAL)CACHE[d.getHorizontal()]=new Turn(GlauxBlock.rotationDegrees(d));}
+        static{for(Direction d:Direction.Plane.HORIZONTAL)CACHE[d.get2DDataValue()]=new Turn(GlauxBlock.rotationDegrees(d));}
         private final float c,s;
         private Turn(float degrees){double a=Math.toRadians(degrees);c=(float)Math.rint(Math.cos(a));s=(float)Math.rint(Math.sin(a));}
-        @Override public boolean transform(MutableQuadView q){for(int v=0;v<4;v++){float x=q.x(v)-.5F,z=q.z(v)-.5F;q.pos(v,.5F+c*x+s*z,q.y(v),.5F+c*z-s*x);if(q.hasNormal(v)){float nx=q.normalX(v),nz=q.normalZ(v);q.normal(v,c*nx+s*nz,q.normalY(v),c*nz-s*nx);}}q.cullFace(null);Direction f=q.nominalFace();if(f!=null)q.nominalFace(Direction.getFacing(c*f.getOffsetX()+s*f.getOffsetZ(),f.getOffsetY(),c*f.getOffsetZ()-s*f.getOffsetX()));return true;}
+        @Override public boolean transform(MutableQuadView q){for(int v=0;v<4;v++){float x=q.x(v)-.5F,z=q.z(v)-.5F;q.pos(v,.5F+c*x+s*z,q.y(v),.5F+c*z-s*x);if(q.hasNormal(v)){float nx=q.normalX(v),nz=q.normalZ(v);q.normal(v,c*nx+s*nz,q.normalY(v),c*nz-s*nx);}}q.cullFace(null);Direction f=q.nominalFace();if(f!=null)q.nominalFace(Direction.getApproximateNearest(c*f.getStepX()+s*f.getStepZ(),f.getStepY(),c*f.getStepZ()-s*f.getStepX()));return true;}
     }
 }

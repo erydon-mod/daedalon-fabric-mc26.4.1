@@ -31,9 +31,9 @@ final class CapitalTransitionMeshTest {
     }
 
     @Test void bareShaftRingsRetainTheMeasuredFlutesAndLobesAtBothSizes() {
-        assertEquals("none", CapitalTransition.values()[0].asString());
-        assertEquals("square", CapitalTransition.values()[1].asString());
-        assertEquals("gothic", CapitalTransition.values()[2].asString());
+        assertEquals("none", CapitalTransition.values()[0].getSerializedName());
+        assertEquals("square", CapitalTransition.values()[1].getSerializedName());
+        assertEquals("gothic", CapitalTransition.values()[2].getSerializedName());
         for (var transition : new CapitalTransition[]{CapitalTransition.SQUARE_SHAFT, CapitalTransition.GOTHIC_SHAFT}) {
             var profile = transition.profile();
             assertTrue(profile.size() > 16, "The collar must retain the authored flutes and lobes");

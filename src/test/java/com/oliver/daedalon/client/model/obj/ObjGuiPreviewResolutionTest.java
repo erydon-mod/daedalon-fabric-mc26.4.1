@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
-import net.minecraft.client.render.model.json.Transformation;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
@@ -28,7 +28,7 @@ final class ObjGuiPreviewResolutionTest {
                     ((Consumer<QuadView>) args[0]).accept(quad);
                     return null;
                 });
-        Transformation transform = new Transformation(new Vector3f(), new Vector3f(), new Vector3f(1));
+        ItemTransform transform = new ItemTransform(new Vector3f(), new Vector3f(), new Vector3f(1));
         var inventory = ObjGuiIconTemplate.create(mesh, transform, 1, 1);
         var preview = ObjGuiIconTemplate.create(mesh, transform, 1, 1, 256);
         assertEquals(128, inventory.resolution());

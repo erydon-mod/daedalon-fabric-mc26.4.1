@@ -1,23 +1,23 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.Direction;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.Direction;
 
 /** An optional half step between the four existing cardinal facings. */
-public enum DecorOrientation implements StringIdentifiable {
+public enum DecorOrientation implements StringRepresentable {
     STRAIGHT("straight"), DIAGONAL("diagonal");
 
     public static final EnumProperty<DecorOrientation> PROPERTY =
-            EnumProperty.of("orientation", DecorOrientation.class);
+            EnumProperty.create("orientation", DecorOrientation.class);
     private static final float D = (float) Math.sqrt(0.5);
     private static final float[] COS = {1, D, 0, -D, -1, -D, 0, D};
     private static final float[] SIN = {0, D, 1, D, 0, -D, -1, -D};
     private final String id;
 
     DecorOrientation(String id) { this.id = id; }
-    @Override public String asString() { return id; }
+    @Override public String getSerializedName() { return id; }
 
     public static float rotateX(float x, float z, int eighthTurns) {
         int turn = Math.floorMod(eighthTurns, 8);
@@ -28,11 +28,11 @@ public enum DecorOrientation implements StringIdentifiable {
         return SIN[turn] * x + COS[turn] * z;
     }
 
-    public Direction mirrorFacing(Direction facing, BlockMirror mirror) {
+    public Direction mirrorFacing(Direction facing, Mirror mirror) {
         Direction reflected = mirror.getRotation(facing).rotate(facing);
         // Reflection reverses the half step: -45 degrees is +45 from the
         // preceding cardinal facing. Offset statues follow that same facing.
-        return this == DIAGONAL && mirror != BlockMirror.NONE
-                ? reflected.rotateYCounterclockwise() : reflected;
+        return this == DIAGONAL && mirror != Mirror.NONE
+                ? reflected.getCounterClockWise() : reflected;
     }
 }

@@ -2,10 +2,10 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.FountainBaseProfile;
 import com.oliver.daedalon.block.FountainBasinBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,7 +31,7 @@ final class FountainRaisedBaseMeshTest {
         var resources = packaged ? MeshTestResources.packaged() : MeshTestResources.reference();
 
         for (var style : FountainBasinBlock.Style.values()) {
-            var id = Identifier.of("daedalon", "models/mesh/" + style.resourceStem() + ".json");
+            var id = Identifier.fromNamespaceAndPath("daedalon", "models/mesh/" + style.resourceStem() + ".json");
             var definition = ObjMeshDefinition.load(resources, id);
             var data = ObjMeshParser.parse(resources, definition);
             var positions = MeshTestResources.transformed(definition, data);
@@ -64,8 +64,8 @@ final class FountainRaisedBaseMeshTest {
         var constructor = type.getDeclaredConstructor(float.class, float.class); constructor.setAccessible(true);
         for (var size : FountainBasinBlock.Size.values()) {
             Quad plain = new Quad(), raised = new Quad();
-            ((RenderContext.QuadTransform) constructor.newInstance(size.renderScale(), 0F)).transform(plain.view);
-            ((RenderContext.QuadTransform) constructor.newInstance(size.renderScale(), 1F)).transform(raised.view);
+            ((QuadTransform) constructor.newInstance(size.renderScale(), 0F)).transform(plain.view);
+            ((QuadTransform) constructor.newInstance(size.renderScale(), 1F)).transform(raised.view);
             for (int i = 0; i < 4; i++) {
                 assertEquals(plain.xyz[i][0], raised.xyz[i][0]); assertEquals(plain.xyz[i][2], raised.xyz[i][2]);
                 assertEquals(plain.xyz[i][1] + 1, raised.xyz[i][1], 1e-6);

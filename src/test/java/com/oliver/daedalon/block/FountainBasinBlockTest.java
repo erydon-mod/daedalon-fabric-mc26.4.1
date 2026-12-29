@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -77,7 +77,7 @@ final class FountainBasinBlockTest {
     @Test
     void assembledShapesAreSplitOnceIntoOnlyTheirOccupiedCells() {
         VoxelShape[] parts = FountainBasinGeometry.splitIntoParts(
-                VoxelShapes.cuboid(-0.25D, 0.20D, 0.25D, 1.25D, 1.20D, 0.75D)
+                Shapes.create(-0.25D, 0.20D, 0.25D, 1.25D, 1.20D, 0.75D)
         );
 
         assertFalse(parts[FountainBasinGeometry.partIndex(-1, 0, 0)].isEmpty());
@@ -97,7 +97,7 @@ final class FountainBasinBlockTest {
                 FountainBasinGeometry.containedWaterHeight(
                         anchor,
                         size,
-                        new Box(10.3D, 20.3D, 30.3D, 10.7D, 22.0D, 30.7D)
+                        new AABB(10.3D, 20.3D, 30.3D, 10.7D, 22.0D, 30.7D)
                 ),
                 EPSILON
         );
@@ -106,7 +106,7 @@ final class FountainBasinBlockTest {
                 FountainBasinGeometry.containedWaterHeight(
                         anchor,
                         size,
-                        new Box(11.7D, 20.3D, 31.7D, 11.8D, 22.0D, 31.8D)
+                        new AABB(11.7D, 20.3D, 31.7D, 11.8D, 22.0D, 31.8D)
                 ),
                 EPSILON
         );
@@ -115,7 +115,7 @@ final class FountainBasinBlockTest {
                 FountainBasinGeometry.containedWaterHeight(
                         anchor,
                         size,
-                        new Box(10.3D, 20.0D, 30.3D, 10.7D, 20.29D, 30.7D)
+                        new AABB(10.3D, 20.0D, 30.3D, 10.7D, 20.29D, 30.7D)
                 ),
                 EPSILON
         );
@@ -123,7 +123,7 @@ final class FountainBasinBlockTest {
 
     private static boolean contains(VoxelShape shape, double x, double y, double z) {
         boolean[] result = {false};
-        shape.forEachBox((minX, minY, minZ, maxX, maxY, maxZ) -> {
+        shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
             if (x >= minX - EPSILON && x <= maxX + EPSILON
                     && y >= minY - EPSILON && y <= maxY + EPSILON
                     && z >= minZ - EPSILON && z <= maxZ + EPSILON) {

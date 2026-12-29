@@ -1,13 +1,13 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.LanternBlock;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class LanternMeshTransformTest {
     @Test void pierFootAndHangingTopRemainAtTheirExactSupportHeights() {
-        for(var size:LanternBlock.Size.values()) for(Direction facing:Direction.Type.HORIZONTAL) {
+        for(var size:LanternBlock.Size.values()) for(Direction facing:Direction.Plane.HORIZONTAL) {
             var pier=LanternMeshTransform.forMount(LanternBlock.Mount.PIER,size,facing);
             assertEquals(0,pier.y(0),1e-7);assertEquals(size.metres,pier.y(1),1e-7);
             var hanging=LanternMeshTransform.forMount(LanternBlock.Mount.HANGING,size,facing);
@@ -17,7 +17,7 @@ final class LanternMeshTransformTest {
         }
     }
     @Test void wallRearIsFlushAndBodyIsCentredOnEveryClickedFace() {
-        for(var size:LanternBlock.Size.values()) for(Direction facing:Direction.Type.HORIZONTAL) {
+        for(var size:LanternBlock.Size.values()) for(Direction facing:Direction.Plane.HORIZONTAL) {
             var wall=LanternMeshTransform.forMount(LanternBlock.Mount.WALL,size,facing);
             assertEquals(.5,(wall.y(0)+wall.y(1))/2,1e-7);
             float x=wall.x(.5F,.5F),z=wall.z(.5F,.5F);
@@ -28,8 +28,8 @@ final class LanternMeshTransformTest {
                 case WEST->{assertEquals(1,x,1e-7);assertEquals(.5,z,1e-7);}
             }
             float fx=wall.x(.5F,.75F)-x,fz=wall.z(.5F,.75F)-z;
-            assertEquals(facing.getOffsetX()*.25*size.metres,fx,1e-7);
-            assertEquals(facing.getOffsetZ()*.25*size.metres,fz,1e-7);
+            assertEquals(facing.getStepX()*.25*size.metres,fx,1e-7);
+            assertEquals(facing.getStepZ()*.25*size.metres,fz,1e-7);
         }
     }
     @Test void chainIntervalsStayHalfOrWholeMetresRegardlessOfBodySize() {

@@ -1,10 +1,10 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.SizedDecorBlock;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,9 +22,9 @@ final class ObeliskSizeMesh {
     static synchronized Mesh forSource(Mesh source) {
         Mesh result = CACHE.get(source);
         if (result != null) return result;
-        var renderer = RendererAccess.INSTANCE.getRenderer();
+        var renderer = Renderer.get();
         if (renderer == null) throw new IllegalStateException("No renderer while preparing the five-block obelisk");
-        var builder = renderer.meshBuilder();
+        var builder = renderer.mutableMesh();
         double scale = SizedDecorBlock.Size.LARGE.scale();
         source.forEach(quad -> {
             Vertex a = Vertex.read(quad, 0, scale), b = Vertex.read(quad, 1, scale);
@@ -35,7 +35,7 @@ final class ObeliskSizeMesh {
                     for (int i = 1; i + 1 < points.size(); i++) {
                         Vertex p = points.get(0), q = points.get(i), r = points.get(i + 1);
                         if (areaSquared(p, q, r) == 0) continue;
-                        var emitter = builder.getEmitter();
+                        var emitter = builder.emitter();
                         // Retain material, terrain tag, tint and lighting/nominal face metadata.
                         emitter.copyFrom(quad);
                         write(emitter, 0, p, patch.uCell(), patch.vCell());
@@ -48,7 +48,7 @@ final class ObeliskSizeMesh {
                 }
             }
         });
-        result = builder.build();
+        result = builder.immutableCopy();
         CACHE.put(source, result);
         return result;
     }
@@ -95,8 +95,8 @@ final class ObeliskSizeMesh {
             double now = current.uv(axis);
             boolean inside = above ? now >= boundary : now <= boundary;
             if (inside != beforeInside) {
-                Vertex intersection = previous.interpolate(current, (boundary - before) / (now - before));
-                output.add(intersection.withUv(axis, boundary));
+                Vertex intersect = previous.interpolate(current, (boundary - before) / (now - before));
+                output.add(intersect.withUv(axis, boundary));
             }
             if (inside) output.add(current);
             previous = current;

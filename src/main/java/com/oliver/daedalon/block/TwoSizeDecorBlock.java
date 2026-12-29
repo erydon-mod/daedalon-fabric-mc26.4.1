@@ -1,105 +1,104 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.Items;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.DirectionProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
 
 /** Ground-anchored decor available at one and two blocks high. */
 public class TwoSizeDecorBlock extends Block {
-    public static final EnumProperty<Size> SIZE = EnumProperty.of("size", Size.class);
-    public static final BooleanProperty OFFSET = BooleanProperty.of("offset");
-    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
+    public static final EnumProperty<Size> SIZE = EnumProperty.create("size", Size.class);
+    public static final BooleanProperty OFFSET = BooleanProperty.create("offset");
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     private final Profile profile;
     private final boolean movable;
 
-    protected TwoSizeDecorBlock(Settings settings, Profile profile) {
-        this(settings, profile, false);
+    protected TwoSizeDecorBlock(Properties properties, Profile profile) {
+        this(properties, profile, false);
     }
 
-    protected TwoSizeDecorBlock(Settings settings, Profile profile, boolean movable) {
-        super(settings);
+    protected TwoSizeDecorBlock(Properties properties, Profile profile, boolean movable) {
+        super(properties);
         this.profile = profile;
         this.movable = movable;
-        BlockState defaultState = getStateManager().getDefaultState().with(SIZE, Size.SMALL);
+        BlockState defaultBlockState = getStateDefinition().any().setValue(SIZE, Size.SMALL);
         if (movable) {
-            defaultState = defaultState.with(OFFSET, false).with(FACING, Direction.NORTH);
+            defaultBlockState = defaultBlockState.setValue(OFFSET, false).setValue(FACING, Direction.NORTH);
         }
-        setDefaultState(defaultState);
+        registerDefaultState(defaultBlockState);
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE);
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
         if (!movable) {
-            return super.getPlacementState(context);
+            return super.getStateForPlacement(context);
         }
-        return getDefaultState().with(FACING, context.getHorizontalPlayerFacing());
+        return defaultBlockState().setValue(FACING, context.getHorizontalDirection());
     }
 
     @Override
-    public BlockState rotate(BlockState state, BlockRotation rotation) {
-        return movable ? state.with(FACING, rotation.rotate(state.get(FACING))) : state;
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return movable ? state.setValue(FACING, rotation.rotate(state.getValue(FACING))) : state;
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return movable ? rotate(state, mirror.getRotation(state.get(FACING))) : state;
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return movable ? rotate(state, mirror.getRotation(state.getValue(FACING))) : state;
     }
 
     @Override
-    public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         if (!movable) {
-            return profile.shapes[state.get(SIZE).ordinal()][0][0];
+            return profile.shapes[state.getValue(SIZE).ordinal()][0][0];
         }
-        int offsetIndex = state.get(OFFSET) ? 1 : 0;
-        VoxelShape outline = profile.shapes[state.get(SIZE).ordinal()][offsetIndex]
-                [DecorShapeTransforms.horizontalIndex(state.get(FACING))];
-        if (!state.get(OFFSET)) {
+        int offsetIndex = state.getValue(OFFSET) ? 1 : 0;
+        VoxelShape outline = profile.shapes[state.getValue(SIZE).ordinal()][offsetIndex]
+                [DecorShapeTransforms.horizontalIndex(state.getValue(FACING))];
+        if (!state.getValue(OFFSET)) {
             return outline;
         }
-        VoxelShape target = context.isHolding(Items.DEBUG_STICK)
+        VoxelShape target = context.isHoldingItem(Items.DEBUG_STICK)
                 ? DecorShapeTransforms.DEBUG_EDIT_TARGET
                 : DecorShapeTransforms.TARGET_POST;
-        return VoxelShapes.union(outline, target).simplify();
+        return Shapes.or(outline, target).optimize();
     }
 
     @Override
-    public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         if (!movable) {
-            return profile.shapes[state.get(SIZE).ordinal()][0][0];
+            return profile.shapes[state.getValue(SIZE).ordinal()][0][0];
         }
-        return profile.shapes[state.get(SIZE).ordinal()][state.get(OFFSET) ? 1 : 0]
-                [DecorShapeTransforms.horizontalIndex(state.get(FACING))];
+        return profile.shapes[state.getValue(SIZE).ordinal()][state.getValue(OFFSET) ? 1 : 0]
+                [DecorShapeTransforms.horizontalIndex(state.getValue(FACING))];
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     public static Profile createProfile(double width, double height, double depth) {
@@ -110,7 +109,7 @@ public class TwoSizeDecorBlock extends Block {
         return movable;
     }
 
-    public enum Size implements StringIdentifiable {
+    public enum Size implements StringRepresentable {
         // Geometry is baked at the largest supported size. Keeping runtime
         // factors at or below one also keeps projected UVs inside their atlas
         // sprite, so the two-block state cannot sample a neighbouring texture.
@@ -129,7 +128,7 @@ public class TwoSizeDecorBlock extends Block {
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return name;
         }
 
@@ -150,7 +149,7 @@ public class TwoSizeDecorBlock extends Block {
             this.shapes = new VoxelShape[Size.values().length][2][4];
             for (Size size : Size.values()) {
                 double scale = sourceScale * size.scale();
-                VoxelShape centred = VoxelShapes.cuboid(
+                VoxelShape centred = Shapes.create(
                         0.5 - width * scale * 0.5,
                         0.0,
                         0.5 - depth * scale * 0.5,
@@ -161,13 +160,13 @@ public class TwoSizeDecorBlock extends Block {
                 for (Direction facing : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
                     int facingIndex = DecorShapeTransforms.horizontalIndex(facing);
                     for (int offsetIndex = 0; offsetIndex < 2; offsetIndex++) {
-                        boolean offset = offsetIndex == 1;
+                        boolean move = offsetIndex == 1;
                         shapes[size.ordinal()][offsetIndex][facingIndex] =
                                 DecorShapeTransforms.transformFromNorth(
                                         centred,
                                         1.0,
-                                        offset ? DecorShapeTransforms.OFFSET_DISTANCE : 0.0,
-                                        offset ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0,
+                                        move ? DecorShapeTransforms.OFFSET_DISTANCE : 0.0,
+                                        move ? DecorShapeTransforms.OFFSET_BASE_Y : 0.0,
                                         facing
                                 );
                     }

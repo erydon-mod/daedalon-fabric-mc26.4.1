@@ -2,11 +2,11 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.google.gson.JsonParser;
 import com.oliver.daedalon.block.PanelBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -37,7 +37,7 @@ final class PanelGeometryTest {
         int checkedModels = 0;
         for (Model model : models()) {
             var definition = ObjMeshDefinition.load(resources,
-                    Identifier.of("daedalon", "models/mesh/" + model.meshName + ".json"));
+                    Identifier.fromNamespaceAndPath("daedalon", "models/mesh/" + model.meshName + ".json"));
             assertTrue(definition.forceUvProjection());
             assertTrue(definition.faceOrientedUvs());
             assertFalse(definition.smoothNormals(), "Preserve the measured prepared corner normals");
@@ -150,7 +150,7 @@ final class PanelGeometryTest {
         for (int axis = 0; axis < 3; axis++) {
             double low = .5 - size / 2.0, high = .5 + size / 2.0;
             if (axis == normal.getAxis().ordinal()) {
-                boolean positive = normal.getDirection() == Direction.AxisDirection.POSITIVE;
+                boolean positive = normal.getAxisDirection() == Direction.AxisDirection.POSITIVE;
                 low = positive ? 0 : 1 - model.depth * size;
                 high = positive ? model.depth * size : 1;
             }

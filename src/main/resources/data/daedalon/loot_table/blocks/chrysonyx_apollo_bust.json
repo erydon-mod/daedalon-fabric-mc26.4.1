@@ -10,11 +10,9 @@
           "name": "daedalon:chrysonyx_apollo_bust"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

@@ -1,6 +1,6 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
 /** Sub-tile offsets for the single repeatable water and soil sprites. */
 final class ContentsTexturePhase {
@@ -12,7 +12,7 @@ final class ContentsTexturePhase {
         return Math.floorMod(pos.getX() - pos.getY() + pos.getZ(), COUNT);
     }
 
-    static float offset(int phase) {
+    static float relative(int phase) {
         return phase / (float) COUNT;
     }
 }

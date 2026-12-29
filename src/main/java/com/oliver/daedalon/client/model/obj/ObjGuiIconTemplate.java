@@ -1,9 +1,9 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
-import net.minecraft.client.render.model.json.Transformation;
-import net.minecraft.client.util.math.MatrixStack;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -33,20 +33,20 @@ final class ObjGuiIconTemplate {
     }
 
     static ObjGuiIconTemplate create(Mesh mesh,
-                                     Transformation guiTransformation,
+                                     ItemTransform guiTransformation,
                                      int expectedQuadCount,
                                      float frameScale) {
         return create(mesh, guiTransformation, expectedQuadCount, frameScale, ICON_RESOLUTION);
     }
 
-    static ObjGuiIconTemplate create(Mesh mesh, Transformation guiTransformation,
+    static ObjGuiIconTemplate create(Mesh mesh, ItemTransform guiTransformation,
                                      int expectedQuadCount, float frameScale, int resolution) {
         if (resolution < 16 || resolution > 256) throw new IllegalArgumentException("Icon resolution out of bounds");
-        MatrixStack matrices = new MatrixStack();
-        guiTransformation.apply(false, matrices);
+        PoseStack matrices = new PoseStack();
+        guiTransformation.apply(false, matrices.last());
         matrices.translate(-0.5D, -0.5D, -0.5D);
-        Matrix4f positionMatrix = new Matrix4f(matrices.peek().getPositionMatrix());
-        Matrix3f normalMatrix = new Matrix3f(matrices.peek().getNormalMatrix());
+        Matrix4f positionMatrix = new Matrix4f(matrices.last().pose());
+        Matrix3f normalMatrix = new Matrix3f(matrices.last().normal());
         ObjGuiRasterizer rasterizer = new ObjGuiRasterizer(resolution * SUPERSAMPLE);
         ObjGuiRasterizer.Vertex a = new ObjGuiRasterizer.Vertex();
         ObjGuiRasterizer.Vertex b = new ObjGuiRasterizer.Vertex();

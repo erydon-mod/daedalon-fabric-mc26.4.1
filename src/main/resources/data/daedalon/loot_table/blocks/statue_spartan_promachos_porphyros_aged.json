@@ -10,11 +10,9 @@
           "name": "daedalon:statue_spartan_promachos_porphyros_aged"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

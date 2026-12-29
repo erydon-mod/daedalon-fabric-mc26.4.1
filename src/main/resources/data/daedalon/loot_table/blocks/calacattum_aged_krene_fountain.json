@@ -10,11 +10,9 @@
           "name": "daedalon:calacattum_aged_krene_fountain"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

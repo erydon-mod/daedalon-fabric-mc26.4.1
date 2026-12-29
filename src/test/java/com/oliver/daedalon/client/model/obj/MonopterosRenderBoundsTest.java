@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,7 +31,7 @@ class MonopterosRenderBoundsTest {
     }
     @Test void fittedFinialOverhangAndRoofBoundsCoexistRegardlessOfEmissionOrder() {
         var pos=new BlockPos(15,0,15);
-        var finial=new Box(-1.04,-2.74,-.6,1.34,3.1,1.34);
+        var finial=new AABB(-1.04,-2.74,-.6,1.34,3.1,1.34);
         MonopterosRenderBounds.mark(pos,finial);
         var fitted=MonopterosRenderBounds.get(0,0,0);
         assertTrue(fitted.minY<=-2.74 && fitted.maxZ>=16.34);

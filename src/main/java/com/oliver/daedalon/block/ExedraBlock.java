@@ -1,39 +1,39 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockGetter;
 
 /** Curved bench with proportional width/depth and a fixed one-metre height. */
 public final class ExedraBlock extends BenchBlock {
     public static final EnumProperty<DecorOrientation> ORIENTATION = DecorOrientation.PROPERTY;
     public static final double HEIGHT = 1.0;
     public static final double DEPTH_PER_WIDTH = 1.013337 / 1.89977;
-    public ExedraBlock(Settings settings) {
-        super(settings, "exedra");
-        setDefaultState(getDefaultState().with(ORIENTATION, DecorOrientation.STRAIGHT));
+    public ExedraBlock(Properties properties) {
+        super(properties, "exedra");
+        registerDefaultState(defaultBlockState().setValue(ORIENTATION, DecorOrientation.STRAIGHT));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
-        super.appendProperties(builder);
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
         builder.add(ORIENTATION);
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return state.with(FACING, state.get(ORIENTATION).mirrorFacing(state.get(FACING), mirror));
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return state.setValue(FACING, state.getValue(ORIENTATION).mirrorFacing(state.getValue(FACING), mirror));
     }
 
     @Override
     protected int turns(BlockState state) {
-        return super.turns(state) + state.get(ORIENTATION).ordinal();
+        return super.turns(state) + state.getValue(ORIENTATION).ordinal();
     }
 }

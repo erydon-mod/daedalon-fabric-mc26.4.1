@@ -1,17 +1,17 @@
 package com.oliver.daedalon.block;
 
 import com.oliver.daedalon.Daedalon;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.AutomaticItemPlacementContext;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.DirectionalPlaceContext;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockGetter;
 
 /**
  * Places any block item above the complete outline of a tall Daedalon model.
@@ -32,13 +32,13 @@ public final class TallDecorPlacement {
     }
 
     /** A direct hit uses the model as a support. A placement aimed into a helper may occupy its cell. */
-    public static boolean placingIntoHelper(ItemPlacementContext context) {
+    public static boolean placingIntoHelper(BlockPlaceContext context) {
         // Automatic contexts target an exact cell and compute canReplaceExisting by calling canReplace again.
-        return context instanceof AutomaticItemPlacementContext || !context.canReplaceExisting();
+        return context instanceof DirectionalPlaceContext || !context.replacingClickedOnBlock();
     }
 
-    public static ItemPlacementContext redirect(ItemPlacementContext context) {
-        if (context.getSide() != Direction.UP) {
+    public static BlockPlaceContext redirect(BlockPlaceContext context) {
+        if (context.getClickedFace() != Direction.UP) {
             return context;
         }
 
@@ -47,32 +47,32 @@ public final class TallDecorPlacement {
             return context;
         }
 
-        BlockPos targetPos = support.pos().up(placementRise(support.maximumY()));
-        Vec3d originalHit = context.getHitPos();
+        BlockPos targetPos = support.pos().above(placementRise(support.maximumY()));
+        Vec3 originalHit = context.getClickLocation();
         BlockHitResult elevatedHit = new BlockHitResult(
-                new Vec3d(
+                new Vec3(
                         originalHit.x,
                         support.pos().getY() + support.maximumY(),
                         originalHit.z
                 ),
                 Direction.UP,
-                targetPos.down(),
+                targetPos.below(),
                 false
         );
         return new ElevatedPlacementContext(context, elevatedHit);
     }
 
-    public static Vec3d serverValidationDelta(BlockView world,
-                                              Vec3d hit,
-                                              Vec3d registeredBlockCenter) {
-        Vec3d vanillaDelta = hit.subtract(registeredBlockCenter);
-        BlockPos registeredPos = BlockPos.ofFloored(registeredBlockCenter);
+    public static Vec3 serverValidationDelta(BlockGetter world,
+                                              Vec3 hit,
+                                              Vec3 registeredBlockCenter) {
+        Vec3 vanillaDelta = hit.subtract(registeredBlockCenter);
+        BlockPos registeredPos = BlockPos.containing(registeredBlockCenter);
         BlockState state = world.getBlockState(registeredPos);
-        if (!Daedalon.MOD_ID.equals(Registries.BLOCK.getId(state.getBlock()).getNamespace())) {
+        if (!Daedalon.MOD_ID.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace())) {
             return vanillaDelta;
         }
 
-        VoxelShape outline = state.getOutlineShape(world, registeredPos, ShapeContext.absent());
+        VoxelShape outline = state.getShape(world, registeredPos, CollisionContext.empty());
         boolean validHit = !outline.isEmpty() && containsHit(outline, registeredPos, hit)
                 || assemblySurfaceAt(world,registeredPos,state,hit);
         if (!validHit) {
@@ -82,14 +82,14 @@ public final class TallDecorPlacement {
         return clampForVanillaPacketCheck(vanillaDelta);
     }
 
-    private static boolean assemblySurfaceAt(BlockView world,BlockPos owner,BlockState state,Vec3d hit) {
+    private static boolean assemblySurfaceAt(BlockGetter world,BlockPos owner,BlockState state,Vec3 hit) {
         if (!DecorAssemblyShapes.isAssembly(state)) return false;
-        var bounds=DecorAssemblyShapes.bounds(world,owner,state).offset(owner).expand(HIT_EPSILON);
+        var bounds=DecorAssemblyShapes.bounds(world,owner,state).move(owner).inflate(HIT_EPSILON);
         if (!bounds.contains(hit)) return false;
         // A face on the integer plane belongs to either adjacent cell, whichever actually has geometry.
-        var lower=BlockPos.ofFloored(hit.x-HIT_EPSILON,hit.y-HIT_EPSILON,hit.z-HIT_EPSILON);
-        var upper=BlockPos.ofFloored(hit.x+HIT_EPSILON,hit.y+HIT_EPSILON,hit.z+HIT_EPSILON);
-        for (var cell:BlockPos.iterate(lower,upper)) {
+        var lower=BlockPos.containing(hit.x-HIT_EPSILON,hit.y-HIT_EPSILON,hit.z-HIT_EPSILON);
+        var upper=BlockPos.containing(hit.x+HIT_EPSILON,hit.y+HIT_EPSILON,hit.z+HIT_EPSILON);
+        for (var cell:BlockPos.betweenClosed(lower,upper)) {
             var local=cell.subtract(owner);
             var piece=DecorAssemblyShapes.part(world,owner,state,local.getX(),local.getY(),local.getZ(),true);
             if (!piece.isEmpty() && containsHit(piece,cell,hit)) return true;
@@ -98,39 +98,39 @@ public final class TallDecorPlacement {
     }
 
     /** Check long, remote assembly hits against the same nearest surface the player can actually see. */
-    public static boolean hasVisibleRemoteSurface(net.minecraft.server.network.ServerPlayerEntity player,Vec3d eye,
-                                                  Vec3d centre,Vec3d hit) {
-        double centreDistance=eye.squaredDistanceTo(centre);
-        var world=player.getServerWorld();
-        var pos=BlockPos.ofFloored(centre);
+    public static boolean hasVisibleRemoteSurface(net.minecraft.server.level.ServerPlayer player,Vec3 eye,
+                                                  Vec3 centre,Vec3 hit) {
+        double centreDistance=eye.distanceToSqr(centre);
+        var world=player.level();
+        var pos=BlockPos.containing(centre);
         var state=world.getBlockState(pos);
-        if (!DecorOverhangs.candidate(state) || eye.squaredDistanceTo(hit)>=centreDistance) return false;
-        var end=hit.add(hit.subtract(eye).normalize().multiply(.001));
-        var visible=world.raycast(new net.minecraft.world.RaycastContext(eye,end,
-                net.minecraft.world.RaycastContext.ShapeType.OUTLINE,net.minecraft.world.RaycastContext.FluidHandling.NONE,player));
-        return visible.getType()==net.minecraft.util.hit.HitResult.Type.BLOCK && visible.getBlockPos().equals(pos)
-                && visible.getPos().squaredDistanceTo(hit)<1e-5;
+        if (!DecorOverhangs.candidate(state) || eye.distanceToSqr(hit)>=centreDistance) return false;
+        var end=hit.add(hit.subtract(eye).normalize().scale(.001));
+        var visible=world.clip(new net.minecraft.world.level.ClipContext(eye,end,
+                net.minecraft.world.level.ClipContext.Block.OUTLINE,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+        return visible.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK && visible.getBlockPos().equals(pos)
+                && visible.getLocation().distanceToSqr(hit)<1e-5;
     }
 
     /**
      * Measures mining reach to the nearest point of an extended Daedalon model,
      * rather than to the centre of the one block that registers that model.
      */
-    public static double serverBreakingDistanceSquared(BlockView world,
-                                                       Vec3d eye,
-                                                       Vec3d registeredBlockCenter, double reach) {
-        double vanillaDistance = eye.squaredDistanceTo(registeredBlockCenter);
-        BlockPos registeredPos = BlockPos.ofFloored(registeredBlockCenter);
+    public static double serverBreakingDistanceSquared(BlockGetter world,
+                                                       Vec3 eye,
+                                                       Vec3 registeredBlockCenter, double reach) {
+        double vanillaDistance = eye.distanceToSqr(registeredBlockCenter);
+        BlockPos registeredPos = BlockPos.containing(registeredBlockCenter);
         BlockState state = world.getBlockState(registeredPos);
-        if (!Daedalon.MOD_ID.equals(Registries.BLOCK.getId(state.getBlock()).getNamespace())) {
+        if (!Daedalon.MOD_ID.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace())) {
             return vanillaDistance;
         }
 
-        VoxelShape outline = state.getOutlineShape(world, registeredPos, ShapeContext.absent());
+        VoxelShape outline = state.getShape(world, registeredPos, CollisionContext.empty());
         if (vanillaDistance >= reach * reach
                 && DecorAssemblyShapes.isAssembly(state)) {
             var bounds=DecorAssemblyShapes.bounds(world,registeredPos,state);
-            if (!bounds.offset(registeredPos).expand(reach).contains(eye))
+            if (!bounds.move(registeredPos).inflate(reach).contains(eye))
                 return vanillaDistance;
             double shortest=vanillaDistance;
             for (int y=(int)Math.floor(bounds.minY);y<(int)Math.ceil(bounds.maxY);y++)
@@ -138,36 +138,36 @@ public final class TallDecorPlacement {
                     for (int z=(int)Math.floor(bounds.minZ);z<(int)Math.ceil(bounds.maxZ);z++) {
                         var piece=DecorAssemblyShapes.part(world,registeredPos,state,x,y,z,true);
                         if (piece.isEmpty()) continue;
-                        var cell=Vec3d.of(registeredPos.add(x,y,z));
-                        var closest=piece.getClosestPointTo(eye.subtract(cell));
-                        if (closest.isPresent()) shortest=Math.min(shortest,closest.get().add(cell).squaredDistanceTo(eye));
+                        var cell=Vec3.atLowerCornerOf(registeredPos.offset(x,y,z));
+                        var closest=piece.closestPointTo(eye.subtract(cell));
+                        if (closest.isPresent()) shortest=Math.min(shortest,closest.get().add(cell).distanceToSqr(eye));
                     }
             return shortest;
         }
         if (outline.isEmpty()) {
             return vanillaDistance;
         }
-        Vec3d localEye = eye.subtract(
+        Vec3 localEye = eye.subtract(
                 registeredPos.getX(),
                 registeredPos.getY(),
                 registeredPos.getZ()
         );
-        return outline.getClosestPointTo(localEye)
+        return outline.closestPointTo(localEye)
                 .map(closest -> closest.add(
                         registeredPos.getX(),
                         registeredPos.getY(),
                         registeredPos.getZ()
                 ))
-                .map(eye::squaredDistanceTo)
+                .map(eye::distanceToSqr)
                 .orElse(vanillaDistance);
     }
 
-    private static Support findTallSupport(ItemPlacementContext context) {
-        Vec3d hit = context.getHitPos();
-        BlockPos placementPos = context.getBlockPos();
+    private static Support findTallSupport(BlockPlaceContext context) {
+        Vec3 hit = context.getClickLocation();
+        BlockPos relativePos = context.getClickedPos();
         int anchorX = (int) Math.floor(hit.x);
         int anchorZ = (int) Math.floor(hit.z);
-        int startY = Math.max(placementPos.getY(), (int) Math.floor(hit.y));
+        int startY = Math.max(relativePos.getY(), (int) Math.floor(hit.y));
         Support best = null;
         double bestTopDistance = Double.POSITIVE_INFINITY;
         double bestHorizontalDistance = Double.POSITIVE_INFINITY;
@@ -180,22 +180,22 @@ public final class TallDecorPlacement {
                      z <= anchorZ + HORIZONTAL_SEARCH_RADIUS;
                      z++) {
                     BlockPos candidatePos = new BlockPos(x, y, z);
-                    BlockState candidateState = context.getWorld().getBlockState(candidatePos);
+                    BlockState candidateState = context.getLevel().getBlockState(candidatePos);
                     if (!Daedalon.MOD_ID.equals(
-                            Registries.BLOCK.getId(candidateState.getBlock()).getNamespace()
+                            BuiltInRegistries.BLOCK.getKey(candidateState.getBlock()).getNamespace()
                     )) {
                         continue;
                     }
 
-                    VoxelShape outline = candidateState.getOutlineShape(
-                            context.getWorld(),
+                    VoxelShape outline = candidateState.getShape(
+                            context.getLevel(),
                             candidatePos,
-                            ShapeContext.absent()
+                            CollisionContext.empty()
                     );
                     if (outline.isEmpty()) {
                         continue;
                     }
-                    double maximumY = outline.getMax(Direction.Axis.Y);
+                    double maximumY = outline.max(Direction.Axis.Y);
                     if (placementRise(maximumY) <= 1
                             || !containsHorizontalHit(outline, candidatePos, hit)) {
                         continue;
@@ -220,26 +220,26 @@ public final class TallDecorPlacement {
         return best;
     }
 
-    private static boolean containsHorizontalHit(VoxelShape outline, BlockPos pos, Vec3d hit) {
+    private static boolean containsHorizontalHit(VoxelShape outline, BlockPos pos, Vec3 hit) {
         double localX = hit.x - pos.getX();
         double localZ = hit.z - pos.getZ();
         return contains(
                 localX,
-                outline.getMin(Direction.Axis.X),
-                outline.getMax(Direction.Axis.X)
+                outline.min(Direction.Axis.X),
+                outline.max(Direction.Axis.X)
         ) && contains(
                 localZ,
-                outline.getMin(Direction.Axis.Z),
-                outline.getMax(Direction.Axis.Z)
+                outline.min(Direction.Axis.Z),
+                outline.max(Direction.Axis.Z)
         );
     }
 
-    static boolean containsHit(VoxelShape outline, BlockPos pos, Vec3d hit) {
+    static boolean containsHit(VoxelShape outline, BlockPos pos, Vec3 hit) {
         double localX = hit.x - pos.getX();
         double localY = hit.y - pos.getY();
         double localZ = hit.z - pos.getZ();
         boolean[] contained = {false};
-        outline.forEachBox((minX, minY, minZ, maxX, maxY, maxZ) -> {
+        outline.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
             if (!contained[0]
                     && contains(localX, minX, maxX)
                     && contains(localY, minY, maxY)
@@ -258,15 +258,15 @@ public final class TallDecorPlacement {
         return Math.max(-1.0D, Math.min(1.0D, value));
     }
 
-    static Vec3d clampForVanillaPacketCheck(Vec3d delta) {
-        return new Vec3d(
+    static Vec3 clampForVanillaPacketCheck(Vec3 delta) {
+        return new Vec3(
                 clampForVanillaPacketCheck(delta.x),
                 clampForVanillaPacketCheck(delta.y),
                 clampForVanillaPacketCheck(delta.z)
         );
     }
 
-    private static double squaredHorizontalDistance(BlockPos pos, Vec3d hit) {
+    private static double squaredHorizontalDistance(BlockPos pos, Vec3 hit) {
         double deltaX = pos.getX() + 0.5D - hit.x;
         double deltaZ = pos.getZ() + 0.5D - hit.z;
         return deltaX * deltaX + deltaZ * deltaZ;
@@ -282,19 +282,19 @@ public final class TallDecorPlacement {
     private record Support(BlockPos pos, double maximumY) {
     }
 
-    private static final class ElevatedPlacementContext extends ItemPlacementContext {
-        private ElevatedPlacementContext(ItemPlacementContext original, BlockHitResult hit) {
+    private static final class ElevatedPlacementContext extends BlockPlaceContext {
+        private ElevatedPlacementContext(BlockPlaceContext original, BlockHitResult hit) {
             super(
-                    original.getWorld(),
+                    original.getLevel(),
                     original.getPlayer(),
                     original.getHand(),
-                    original.getStack(),
+                    original.getItemInHand(),
                     hit
             );
             // The virtual support cell can be air because a tall OBJ is still
             // represented by one registered block. Preserve normal top-click
             // placement directions while using the elevated placementPos.
-            this.canReplaceExisting = false;
+            this.replaceClicked = false;
         }
     }
 }

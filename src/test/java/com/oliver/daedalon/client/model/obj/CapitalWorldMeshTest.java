@@ -5,12 +5,12 @@ import com.google.gson.JsonParser;
 import com.oliver.daedalon.block.CapitalBlock;
 import com.oliver.daedalon.block.CapitalOrientation;
 import com.oliver.daedalon.block.CapitalTransition;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -114,7 +114,7 @@ final class CapitalWorldMeshTest {
         assertTrue(cells.stream().anyMatch(cell -> cell.y() < 0), "The audit must reach below the capital cell");
         assertTrue(cells.stream().anyMatch(cell -> cell.x() < -1 || cell.x() > 2), "The audit must reach the wider overhang domain");
         for (Cell cell : cells) assertNotNull(CapitalTransitionUvTransform.forCell(
-                BlockPos.ORIGIN, cell.x(), cell.y(), cell.z()), "Enlarged real mesh cell " + cell);
+                BlockPos.ZERO, cell.x(), cell.y(), cell.z()), "Enlarged real mesh cell " + cell);
     }
 
     @ParameterizedTest
@@ -157,9 +157,9 @@ final class CapitalWorldMeshTest {
                 assertTrue(tiny < Math.max(1e-10, before * 1e-8), style + " dropped real surface area");
                 assertTrue(emitted < source.triangles.size() * 3, style + " excessive split growth");
                 for (Cell cell : cells) assertNotNull(CapitalTransitionUvTransform.forCell(
-                        BlockPos.ORIGIN, cell.x(), cell.y(), cell.z()), style + " production projector rejected a real cell");
+                        BlockPos.ZERO, cell.x(), cell.y(), cell.z()), style + " production projector rejected a real cell");
                 totalQuads += emitted; discardedArea += tiny; originalArea += before;
-                variants.add(Map.of("size", size.asString(), "orientation", orientation.asString(),
+                variants.add(Map.of("size", size.getSerializedName(), "orientation", orientation.getSerializedName(),
                         "source_triangles", source.triangles.size(), "emitted_triangles", emitted, "cells", cells.size(),
                         "discarded_float_fragments", collapsed, "discarded_area", tiny,
                         "estimated_vertex_bytes", (long) emitted * 144, "maximum_pixel_aspect", maximumPixelAspect));
@@ -187,11 +187,11 @@ final class CapitalWorldMeshTest {
     private static Source source(String style, ResourceManager resources) throws Exception {
         String base = "models/mesh/capital_" + style;
         com.google.gson.JsonObject document;
-        try (var json = resources.getResource(Identifier.of("daedalon", base + ".json")).orElseThrow().getReader()) {
+        try (var json = resources.getResource(Identifier.fromNamespaceAndPath("daedalon", base + ".json")).orElseThrow().openAsReader()) {
             document = JsonParser.parseReader(json).getAsJsonObject();
         }
         List<float[]> points = new ArrayList<>(); List<int[]> triangles = new ArrayList<>();
-        try (BufferedReader input = resources.getResource(Identifier.of("daedalon", base + ".obj")).orElseThrow().getReader()) {
+        try (BufferedReader input = resources.getResource(Identifier.fromNamespaceAndPath("daedalon", base + ".obj")).orElseThrow().openAsReader()) {
             for (String line; (line = input.readLine()) != null;) {
                 String[] fields = line.strip().split("\\s+");
                 if (fields[0].equals("v")) points.add(new float[]{Float.parseFloat(fields[1]), Float.parseFloat(fields[2]), Float.parseFloat(fields[3])});

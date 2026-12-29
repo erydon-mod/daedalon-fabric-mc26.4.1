@@ -1,7 +1,7 @@
 package com.oliver.daedalon.glaux;
 
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,22 +21,22 @@ final class GlauxShapeTest {
     @Test void cachedShapesRotateConsistentlyAndStayWithinTheirCellHeight() {
         for (boolean upper : new boolean[]{false, true}) {
             VoxelShape south = GlauxShape.get(upper, Direction.SOUTH);
-            for (Direction facing : Direction.Type.HORIZONTAL) {
+            for (Direction facing : Direction.Plane.HORIZONTAL) {
                 VoxelShape shape = GlauxShape.get(upper, facing);
                 assertSame(shape, GlauxShape.get(upper, facing));
                 assertEquals(volume(south), volume(shape), 1e-7);
-                assertEquals(upper ? 0 : .0012146, shape.getMin(Direction.Axis.Y), 1e-7);
-                assertEquals(upper ? .9997568 : 1, shape.getMax(Direction.Axis.Y), 1e-7);
+                assertEquals(upper ? 0 : .0012146, shape.min(Direction.Axis.Y), 1e-7);
+                assertEquals(upper ? .9997568 : 1, shape.max(Direction.Axis.Y), 1e-7);
             }
         }
     }
 
     private static double volume(VoxelShape shape) {
         double[] total = {0};
-        shape.forEachBox((a,b,c,d,e,f) -> total[0] += (d-a)*(e-b)*(f-c));
+        shape.forAllBoxes((a,b,c,d,e,f) -> total[0] += (d-a)*(e-b)*(f-c));
         return total[0];
     }
     private static boolean contains(VoxelShape shape, double x, double y, double z) {
-        return shape.getBoundingBoxes().stream().anyMatch(box -> box.contains(x,y,z));
+        return shape.toAabbs().stream().anyMatch(box -> box.contains(x,y,z));
     }
 }

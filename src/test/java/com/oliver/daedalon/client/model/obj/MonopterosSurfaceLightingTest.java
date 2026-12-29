@@ -2,10 +2,9 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.MonopterosBlock.Diameter;
 import com.oliver.daedalon.client.model.obj.MonopterosSurfaceLighting.Side;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.LightType;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LightLayer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -18,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class MonopterosSurfaceLightingTest {
+    private static int pack(int block, int sky) { return (block << 4) | (sky << 20); }
+
     @ParameterizedTest
     @CsvSource({
             "FOUR,  1.616000, 1.228649, 1.563130",
@@ -26,39 +27,39 @@ final class MonopterosSurfaceLightingTest {
     })
     void unlitDomeKeepsDaylightOnTheExposedCurve(Diameter diameter, float x, float y, float z) {
         // Vertices just above the eave of each packaged mesh straddle the skylight barrier.
-        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightType.BLOCK
+        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightLayer.BLOCK
                 || MonopterosSurfaceLighting.insideSample(diameter, pos.getX(), pos.getY(), pos.getZ()) ? 0 : 15,
-                BlockPos.ORIGIN);
-        assertEquals(LightmapTextureManager.pack(0, 15), lighting.domeLightAt(diameter, Side.OUTSIDE, x, y, z));
+                BlockPos.ZERO);
+        assertEquals(pack(0, 15), lighting.domeLightAt(diameter, Side.OUTSIDE, x, y, z));
     }
 
     @Test
     void exteriorInterpolatesRealShadeAndUndersideKeepsItsSkyGradient() {
         // At Y=2.5 the X=1 samples are inside, X=2 outside. Along Z the sky rises from 6 to 12.
-        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightType.BLOCK ? 0
-                : pos.getX() == 1 ? 0 : 6 + 6 * pos.getZ(), BlockPos.ORIGIN);
+        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightLayer.BLOCK ? 0
+                : pos.getX() == 1 ? 0 : 6 + 6 * pos.getZ(), BlockPos.ZERO);
         assertEquals(168, lighting.domeLightAt(Diameter.SIX, Side.OUTSIDE, 2, 2.5f, 1.25f) >>> 16); // 10.5
         assertEquals(84, lighting.domeLightAt(Diameter.SIX, Side.INSIDE, 2, 2.5f, 1.25f) >>> 16); // 5.25
     }
 
     @Test
     void oppositeRoofFacesKeepTheirOwnBlockLightInUniformDaylight() {
-        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightType.SKY ? 8
-                : pos.getX() == 1 ? 12 : 3, BlockPos.ORIGIN);
+        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightLayer.SKY ? 8
+                : pos.getX() == 1 ? 12 : 3, BlockPos.ZERO);
 
         // At Y=2.5 the 6-m cavity separates the centres of X=1 and X=2.
-        assertEquals(LightmapTextureManager.pack(12, 8), lighting.domeLightAt(Diameter.SIX, Side.INSIDE, 2, 2.5f, .5f));
-        assertEquals(LightmapTextureManager.pack(3, 8), lighting.domeLightAt(Diameter.SIX, Side.OUTSIDE, 2, 2.5f, .5f));
-        assertEquals(LightmapTextureManager.pack(12, 8), lighting.domeLightAt(Diameter.SIX, Side.INSIDE, 1.5f, 0, .5f));
+        assertEquals(pack(12, 8), lighting.domeLightAt(Diameter.SIX, Side.INSIDE, 2, 2.5f, .5f));
+        assertEquals(pack(3, 8), lighting.domeLightAt(Diameter.SIX, Side.OUTSIDE, 2, 2.5f, .5f));
+        assertEquals(pack(12, 8), lighting.domeLightAt(Diameter.SIX, Side.INSIDE, 1.5f, 0, .5f));
     }
 
     @Test
     void undersideWithNoInnerCornerSamplesTowardsTheCavity() {
-        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightType.SKY ? 5
+        var lighting = new DecorSurfaceLighting((type, pos) -> type == LightLayer.SKY ? 5
                 : MonopterosSurfaceLighting.insideSample(Diameter.EIGHT, pos.getX(), pos.getY(), pos.getZ()) ? 11 : 1,
-                BlockPos.ORIGIN);
-        assertEquals(LightmapTextureManager.pack(11, 5), lighting.domeLightAt(Diameter.EIGHT, Side.INSIDE, 1.8f, 5, .5f));
-        assertEquals(LightmapTextureManager.pack(1, 5), lighting.domeLightAt(Diameter.EIGHT, Side.OUTSIDE, 1.8f, 5, .5f));
+                BlockPos.ZERO);
+        assertEquals(pack(11, 5), lighting.domeLightAt(Diameter.EIGHT, Side.INSIDE, 1.8f, 5, .5f));
+        assertEquals(pack(1, 5), lighting.domeLightAt(Diameter.EIGHT, Side.OUTSIDE, 1.8f, 5, .5f));
     }
 
     @Test

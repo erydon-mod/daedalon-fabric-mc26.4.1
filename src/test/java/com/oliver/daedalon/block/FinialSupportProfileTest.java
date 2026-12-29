@@ -25,13 +25,13 @@ final class FinialSupportProfileTest {
             assertEquals(ordinary.low,grand.low);
             assertEquals(ordinary.gradient(),grand.gradient());
             assertEquals(ordinary.alignment,grand.alignment);
-            assertEquals(ordinary.offset,grand.offset);
+            assertEquals(ordinary.move,grand.move);
             assertEquals(3.6/16,ordinary.copingThickness);
             assertEquals(8.0/16,grand.copingThickness);
             assertTrue(grand.grand());
             assertFalse(ordinary.grand());
-            assertEquals("coping_"+surface,ordinary.asString());
-            assertEquals("coping_grand_"+surface,grand.asString());
+            assertEquals("coping_"+surface,ordinary.getSerializedName());
+            assertEquals("coping_grand_"+surface,grand.getSerializedName());
         }
     }
 

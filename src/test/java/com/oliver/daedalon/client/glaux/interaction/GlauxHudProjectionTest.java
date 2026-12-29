@@ -44,10 +44,10 @@ final class GlauxHudProjectionTest {
     }
 
     @Test void worldRightAndUpKeepTheExpectedScreenDirections() {
-        Vector4f right = new Vector4f(), up = new Vector4f();
+        Vector4f right = new Vector4f(), above = new Vector4f();
         GlauxHudProjection.toClip(new Vector3f(-1, 0, 4), inverseSouth, projection, right);
-        GlauxHudProjection.toClip(new Vector3f(0, 1, 4), inverseSouth, projection, up);
+        GlauxHudProjection.toClip(new Vector3f(0, 1, 4), inverseSouth, projection, above);
         assertTrue(right.x / right.w > 0);
-        assertTrue(up.y / up.w > 0); // HUD converts positive NDC Y to a smaller screen Y.
+        assertTrue(above.y / above.w > 0); // HUD converts positive NDC Y to a smaller screen Y.
     }
 }

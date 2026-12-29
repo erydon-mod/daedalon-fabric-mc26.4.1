@@ -1,13 +1,13 @@
 package com.oliver.daedalon.client.config;
 
-import net.minecraft.client.gui.screen.ConfirmLinkScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /** Explicit links to the current public help and community pages. */
 final class FamilyHelpScreen extends DaedalonSettingsPage {
     FamilyHelpScreen(Screen parent) {
-        super(parent, Text.translatable("screen.erydon_family.help.title"));
+        super(parent, Component.translatable("screen.erydon_family.help.title"));
     }
 
     @Override protected void buildContent() {
@@ -17,7 +17,7 @@ final class FamilyHelpScreen extends DaedalonSettingsPage {
     }
 
     private void link(String key, String url) {
-        button(Text.translatable("screen.erydon_family.help." + key),
-                button -> ConfirmLinkScreen.open(this, url, false)).help(Text.literal(url));
+        button(Component.translatable("screen.erydon_family.help." + key),
+                button -> ConfirmLinkScreen.confirmLinkNow(this, java.net.URI.create(url), false)).help(Component.literal(url));
     }
 }

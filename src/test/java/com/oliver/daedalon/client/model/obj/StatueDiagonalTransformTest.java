@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,7 +42,7 @@ final class StatueDiagonalTransformTest {
                                 default -> throw new AssertionError("Unexpected vertex mutation: " + name);
                             };
                         });
-                var transform = (RenderContext.QuadTransform) constructor.newInstance(scale, turn,
+                var transform = (QuadTransform) constructor.newInstance(scale, turn,
                         .37F, .02F, .41F, -.3F, 0F, .4F);
                 assertTrue(transform.transform(quad));
                 double angle = turn * Math.PI / 4;

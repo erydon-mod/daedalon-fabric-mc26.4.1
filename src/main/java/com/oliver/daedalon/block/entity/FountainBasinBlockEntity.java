@@ -5,23 +5,23 @@ import com.oliver.daedalon.block.FountainBasinBlock;
 import com.oliver.daedalon.block.FountainBowlModel;
 import com.oliver.daedalon.block.PlinthBlock;
 import com.oliver.daedalon.registry.ModBlockEntities;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtHelper;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.network.listener.ClientPlayPacketListener;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 
@@ -40,8 +40,8 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     // Retain at most two views of this assembly; they share collision geometry.
     private volatile LayoutCache cachedLayouts;
 
-    public FountainBasinBlockEntity(BlockPos pos, BlockState state) {
-        super(ModBlockEntities.fountainBasin(), pos, state);
+    public FountainBasinBlockEntity(BlockPos worldPosition, BlockState state) {
+        super(ModBlockEntities.fountainBasin(), worldPosition, state);
     }
 
     public BlockState plinthState() {
@@ -72,7 +72,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     }
 
     public synchronized AdditionResult addPlinthUse(BlockState requestedState) {
-        if (world == null || world.isClient
+        if (level == null || level.isClientSide()
                 || !(requestedState.getBlock() instanceof PlinthBlock plinth) || !plinth.supportsFountains()) {
             return AdditionResult.BLOCKED;
         }
@@ -86,7 +86,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
             updatedBowlCount = 0;
             result = AdditionResult.PLINTH_ADDED;
         } else {
-            if (!updatedPlinth.isOf(normalized.getBlock())) {
+            if (!updatedPlinth.is(normalized.getBlock())) {
                 return AdditionResult.WRONG_PLINTH;
             }
             if (isFull()) {
@@ -97,11 +97,11 @@ public final class FountainBasinBlockEntity extends BlockEntity {
         }
 
         FountainAssemblyLayout candidateLayout = createLayout(
-                getCachedState(),
+                getBlockState(),
                 updatedPlinth,
                 updatedBowlCount
         );
-        if (!FountainBasinBlock.canOccupyAssembly(world, pos, candidateLayout)) {
+        if (!FountainBasinBlock.canOccupyAssembly(level, worldPosition, candidateLayout)) {
             return AdditionResult.BLOCKED;
         }
         plinthState = updatedPlinth;
@@ -111,18 +111,18 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     }
 
     public synchronized boolean replacePlinth(BlockState state) {
-        if (world == null || world.isClient || plinthState == null
+        if (level == null || level.isClientSide() || plinthState == null
                 || !(state.getBlock() instanceof PlinthBlock plinth) || !plinth.supportsFountains()
-                || !plinthState.isOf(state.getBlock())) {
+                || !plinthState.is(state.getBlock())) {
             return false;
         }
         BlockState normalized = FountainAssemblyLayout.normalizePlinth(state);
         FountainAssemblyLayout candidateLayout = createLayout(
-                getCachedState(),
+                getBlockState(),
                 normalized,
                 bowlCount
         );
-        if (!FountainBasinBlock.canOccupyAssembly(world, pos, candidateLayout)) {
+        if (!FountainBasinBlock.canOccupyAssembly(level, worldPosition, candidateLayout)) {
             return false;
         }
         plinthState = normalized;
@@ -131,7 +131,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     }
 
     public synchronized boolean replaceTierCount(FountainBowlModel.TierCount tierCount) {
-        if (world == null || world.isClient || plinthState == null || tierCount == null
+        if (level == null || level.isClientSide() || plinthState == null || tierCount == null
                 || !allowedTierCounts().contains(tierCount)) {
             return false;
         }
@@ -140,11 +140,11 @@ public final class FountainBasinBlockEntity extends BlockEntity {
             return true;
         }
         FountainAssemblyLayout candidateLayout = createLayout(
-                getCachedState(),
+                getBlockState(),
                 plinthState,
                 updatedBowlCount
         );
-        if (!FountainBasinBlock.canOccupyAssembly(world, pos, candidateLayout)) {
+        if (!FountainBasinBlock.canOccupyAssembly(level, worldPosition, candidateLayout)) {
             return false;
         }
         bowlCount = updatedBowlCount;
@@ -154,7 +154,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
 
     /** Removes one paid plinth step: a bowl first, then the base plinth. */
     public synchronized BlockState removeTopPlinthUse() {
-        if (world == null || world.isClient || plinthState == null) {
+        if (level == null || level.isClientSide() || plinthState == null) {
             return null;
         }
         BlockState returned = plinthState;
@@ -172,13 +172,13 @@ public final class FountainBasinBlockEntity extends BlockEntity {
      * {@link FountainBasinBlock#onStateReplaced}. Repeated validation of the same target
      * state reuses the candidate geometry while still checking the current surroundings.
      */
-    public boolean prepareStateChange(BlockView blockView, BlockState basinState) {
+    public boolean prepareStateChange(BlockGetter blockView, BlockState basinState) {
         if (!(basinState.getBlock() instanceof FountainBasinBlock)
-                || !getCachedState().isOf(basinState.getBlock())) {
+                || !getBlockState().is(basinState.getBlock())) {
             return false;
         }
         FountainAssemblyLayout candidateLayout = layout(basinState);
-        if (!FountainBasinBlock.canOccupyAssembly(blockView, pos, candidateLayout)) {
+        if (!FountainBasinBlock.canOccupyAssembly(blockView, worldPosition, candidateLayout)) {
             return false;
         }
         return true;
@@ -187,7 +187,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     public FountainAssemblyLayout layout(BlockState basinState) {
         LayoutCache cache = cachedLayouts;
         if (matchesStructure(cache, basinState)) {
-            FountainAssemblyLayout result = cache.select(basinState.get(FountainBasinBlock.WATERLOGGED));
+            FountainAssemblyLayout result = cache.select(basinState.getValue(FountainBasinBlock.WATERLOGGED));
             if (result != null) {
                 return result;
             }
@@ -197,7 +197,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
 
     private synchronized FountainAssemblyLayout buildMissingLayout(BlockState state) {
         LayoutCache cache = cachedLayouts;
-        boolean filled = state.get(FountainBasinBlock.WATERLOGGED);
+        boolean filled = state.getValue(FountainBasinBlock.WATERLOGGED);
         if (matchesStructure(cache, state)) {
             FountainAssemblyLayout result = cache.select(filled);
             if (result != null) {
@@ -213,73 +213,68 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     }
 
     public VoxelShape collisionPartShape(BlockState basinState,
-                                         int offsetX,
+                                         int getX,
                                          int offsetY,
-                                         int offsetZ) {
-        return layout(basinState).collisionPartShape(offsetX, offsetY, offsetZ);
+                                         int getZ) {
+        return layout(basinState).collisionPartShape(getX, offsetY, getZ);
     }
 
     public VoxelShape outlinePartShape(BlockState basinState,
-                                       int offsetX,
+                                       int getX,
                                        int offsetY,
-                                       int offsetZ) {
-        return layout(basinState).outlinePartShape(offsetX, offsetY, offsetZ);
+                                       int getZ) {
+        return layout(basinState).outlinePartShape(getX, offsetY, getZ);
     }
 
     @Override
-    protected synchronized void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
-        super.writeNbt(nbt, registries);
+    protected synchronized void saveAdditional(net.minecraft.world.level.storage.ValueOutput nbt) {
+        super.saveAdditional(nbt);
         if (plinthState != null) {
-            nbt.put(PLINTH_NBT, NbtHelper.fromBlockState(plinthState));
+            nbt.store(PLINTH_NBT, BlockState.CODEC, plinthState);
             nbt.putInt(BOWL_COUNT_NBT, bowlCount);
         }
     }
 
     @Override
-    public synchronized void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
-        super.readNbt(nbt, registries);
+    public synchronized void loadAdditional(net.minecraft.world.level.storage.ValueInput nbt) {
+        super.loadAdditional(nbt);
         plinthState = null;
         bowlCount = 0;
-        if (nbt.contains(PLINTH_NBT, NbtElement.COMPOUND_TYPE)) {
-            BlockState state = NbtHelper.toBlockState(
-                    Registries.BLOCK.getReadOnlyWrapper(),
-                    nbt.getCompound(PLINTH_NBT)
-            );
+        var savedPlinth = nbt.read(PLINTH_NBT, BlockState.CODEC);
+        if (savedPlinth.isPresent()) {
+            BlockState state = savedPlinth.get();
             if (state.getBlock() instanceof PlinthBlock plinth && plinth.supportsFountains()) {
                 plinthState = FountainAssemblyLayout.normalizePlinth(state);
-                bowlCount = MathHelper.clamp(
-                        nbt.getInt(BOWL_COUNT_NBT),
+                bowlCount = Math.clamp(
+                        nbt.getIntOr(BOWL_COUNT_NBT, 0),
                         0,
                         FountainAssemblyLayout.maximumBowlCount()
                 );
             }
         } else {
-            readLegacyComponents(nbt.getList(
-                    LEGACY_COMPONENTS_NBT,
-                    NbtElement.COMPOUND_TYPE
-            ));
+            readLegacyComponents(nbt.read(LEGACY_COMPONENTS_NBT, CompoundTag.CODEC.listOf()).orElse(List.of()));
         }
         invalidateLayout();
-        World currentWorld = world;
-        if (currentWorld != null && currentWorld.isClient) {
-            BlockState state = getCachedState();
-            currentWorld.updateListeners(pos, state, state, Block.NOTIFY_LISTENERS);
+        Level currentWorld = level;
+        if (currentWorld != null && currentWorld.isClientSide()) {
+            BlockState state = getBlockState();
+            currentWorld.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
         }
     }
 
-    private void readLegacyComponents(NbtList components) {
+    private void readLegacyComponents(List<CompoundTag> components) {
         int legacyBowlCount = 0;
         for (int index = 0; index < components.size(); index++) {
-            NbtCompound component = components.getCompound(index);
-            String name = component.getString("Name");
+            CompoundTag component = components.get(index);
+            String name = component.getStringOr("Name", "");
             if (name.endsWith(LEGACY_GOTHIC_BOWL_SUFFIX)) {
                 if (plinthState != null) {
                     legacyBowlCount++;
                 }
                 continue;
             }
-            BlockState state = NbtHelper.toBlockState(
-                    Registries.BLOCK.getReadOnlyWrapper(),
+            BlockState state = NbtUtils.readBlockState(
+                    BuiltInRegistries.BLOCK,
                     component
             );
             if (state.getBlock() instanceof PlinthBlock plinth && plinth.supportsFountains()) {
@@ -290,7 +285,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
                 }
             }
         }
-        bowlCount = MathHelper.clamp(
+        bowlCount = Math.clamp(
                 legacyBowlCount,
                 0,
                 FountainAssemblyLayout.maximumBowlCount()
@@ -298,13 +293,13 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     }
 
     @Override
-    public Packet<ClientPlayPacketListener> toUpdatePacket() {
-        return BlockEntityUpdateS2CPacket.create(this);
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override
-    public NbtCompound toInitialChunkDataNbt(RegistryWrapper.WrapperLookup registries) {
-        return createNbt(registries);
+    public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
+        return saveWithoutMetadata(registries);
     }
 
     private void changed() {
@@ -312,19 +307,19 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     }
 
     private void changed(FountainAssemblyLayout validatedLayout) {
-        BlockState state = getCachedState();
+        BlockState state = getBlockState();
         if (validatedLayout == null) {
             invalidateLayout();
         } else {
             cacheLayout(state, validatedLayout);
         }
-        markDirty();
-        World currentWorld = world;
+        setChanged();
+        Level currentWorld = level;
         if (currentWorld == null) {
             return;
         }
-        FountainBasinBlock.refreshAssembly(currentWorld, pos, state);
-        currentWorld.updateListeners(pos, state, state, 3);
+        FountainBasinBlock.refreshAssembly(currentWorld, worldPosition, state);
+        currentWorld.sendBlockUpdated(worldPosition, state, state, 3);
     }
 
     private FountainAssemblyLayout createLayout(BlockState basinState,
@@ -332,9 +327,9 @@ public final class FountainBasinBlockEntity extends BlockEntity {
                                                 int candidateBowlCount) {
         return FountainAssemblyLayout.create(
                 ((FountainBasinBlock) basinState.getBlock()).style(),
-                basinState.get(FountainBasinBlock.SIZE),
-                basinState.get(FountainBasinBlock.WATERLOGGED),
-                basinState.get(FountainBasinBlock.RAISED_BASE),
+                basinState.getValue(FountainBasinBlock.SIZE),
+                basinState.getValue(FountainBasinBlock.WATERLOGGED),
+                basinState.getValue(FountainBasinBlock.RAISED_BASE),
                 candidatePlinth,
                 candidateBowlCount
         );
@@ -344,8 +339,8 @@ public final class FountainBasinBlockEntity extends BlockEntity {
         return basinState.getBlock() instanceof FountainBasinBlock basinBlock
                 && cache != null
                 && cache.style() == basinBlock.style()
-                && cache.size() == basinState.get(FountainBasinBlock.SIZE)
-                && cache.raised() == basinState.get(FountainBasinBlock.RAISED_BASE)
+                && cache.size() == basinState.getValue(FountainBasinBlock.SIZE)
+                && cache.raised() == basinState.getValue(FountainBasinBlock.RAISED_BASE)
                 && cache.plinth() == plinthState
                 && cache.bowlCount() == bowlCount;
     }
@@ -353,9 +348,9 @@ public final class FountainBasinBlockEntity extends BlockEntity {
     private synchronized void cacheLayout(BlockState state, FountainAssemblyLayout layout) {
         LayoutCache previous = cachedLayouts;
         boolean matches = matchesStructure(previous, state);
-        boolean filled = state.get(FountainBasinBlock.WATERLOGGED);
+        boolean filled = state.getValue(FountainBasinBlock.WATERLOGGED);
         cachedLayouts = new LayoutCache(((FountainBasinBlock) state.getBlock()).style(),
-                state.get(FountainBasinBlock.SIZE), state.get(FountainBasinBlock.RAISED_BASE), plinthState, bowlCount,
+                state.getValue(FountainBasinBlock.SIZE), state.getValue(FountainBasinBlock.RAISED_BASE), plinthState, bowlCount,
                 filled ? (matches ? previous.dry() : null) : layout,
                 filled ? layout : (matches ? previous.wet() : null));
     }

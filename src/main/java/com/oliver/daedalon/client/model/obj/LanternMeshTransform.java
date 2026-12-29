@@ -1,13 +1,14 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.LanternBlock;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Direction;
 
 /** Immutable body transforms, shared by every finish and evaluated only on chunk rebuild. */
-final class LanternMeshTransform implements RenderContext.QuadTransform {
+final class LanternMeshTransform implements QuadTransform {
     private static final LanternMeshTransform[][][] BODY = new LanternMeshTransform[3][2][4];
     static final LanternMeshTransform HALF_CHAIN = new LanternMeshTransform(1, 0, .5F, 0);
     static final LanternMeshTransform FULL_CHAIN = new LanternMeshTransform(1, 0, 0, 0);
@@ -25,7 +26,7 @@ final class LanternMeshTransform implements RenderContext.QuadTransform {
         this.scale=scale;this.steps=steps;this.yOffset=yOffset;this.zOffset=zOffset;
     }
     static LanternMeshTransform forState(BlockState state) {
-        return forMount(state.get(LanternBlock.MOUNT),state.get(LanternBlock.SIZE),state.get(LanternBlock.FACING));
+        return forMount(state.getValue(LanternBlock.MOUNT),state.getValue(LanternBlock.SIZE),state.getValue(LanternBlock.FACING));
     }
     static LanternMeshTransform forMount(LanternBlock.Mount mount,LanternBlock.Size size,Direction facing) {
         return BODY[mount.ordinal()][size.ordinal()][steps(facing)];
@@ -41,7 +42,7 @@ final class LanternMeshTransform implements RenderContext.QuadTransform {
     private float rotateZ(float x,float z) { return switch(steps) {case 1->x;case 2->-z;case 3->-x;default->z;}; }
     Direction rotateFace(Direction face) {
         if (face != null && face.getAxis().isHorizontal()) {
-            for (int i = 0; i < steps; i++) face = face.rotateYClockwise();
+            for (int i = 0; i < steps; i++) face = face.getClockWise();
         }
         return face;
     }
@@ -49,7 +50,7 @@ final class LanternMeshTransform implements RenderContext.QuadTransform {
     // Vertical charts stay upright. Horizontal ones turn about their placed
     // centre so that north is always the same direction on the world sheet.
     double surfaceS(Direction face, float u, float v) {
-        double x = u - .5, z = (v - .5) * face.getOffsetY();
+        double x = u - .5, z = (v - .5) * face.getStepY();
         double s = face.getAxis().isHorizontal() ? x : switch (steps) {
             case 1 -> -z; case 2 -> -x; case 3 -> z; default -> x;
         };
@@ -57,7 +58,7 @@ final class LanternMeshTransform implements RenderContext.QuadTransform {
     }
 
     double surfaceT(Direction face, float u, float v) {
-        double x = (u - .5) * face.getOffsetY(), z = v - .5;
+        double x = (u - .5) * face.getStepY(), z = v - .5;
         double t = face.getAxis().isHorizontal() ? z : switch (steps) {
             case 1 -> x; case 2 -> -z; case 3 -> -x; default -> z;
         };

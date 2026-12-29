@@ -1,9 +1,9 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.structure.StructureTemplate;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,35 +13,35 @@ final class FountainBasinPartBlockTest {
 
     @Test
     void rotationsTransformEveryHorizontalOffset() {
-        for (int offsetX = -2; offsetX <= 2; offsetX++) {
-            for (int offsetZ = -2; offsetZ <= 2; offsetZ++) {
+        for (int getX = -2; getX <= 2; getX++) {
+            for (int getZ = -2; getZ <= 2; getZ++) {
                 assertRotatedOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockRotation.NONE,
-                        offsetX,
-                        offsetZ
+                        getX,
+                        getZ,
+                        Rotation.NONE,
+                        getX,
+                        getZ
                 );
                 assertRotatedOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockRotation.CLOCKWISE_90,
-                        -offsetZ,
-                        offsetX
+                        getX,
+                        getZ,
+                        Rotation.CLOCKWISE_90,
+                        -getZ,
+                        getX
                 );
                 assertRotatedOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockRotation.CLOCKWISE_180,
-                        -offsetX,
-                        -offsetZ
+                        getX,
+                        getZ,
+                        Rotation.CLOCKWISE_180,
+                        -getX,
+                        -getZ
                 );
                 assertRotatedOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockRotation.COUNTERCLOCKWISE_90,
-                        offsetZ,
-                        -offsetX
+                        getX,
+                        getZ,
+                        Rotation.COUNTERCLOCKWISE_90,
+                        getZ,
+                        -getX
                 );
             }
         }
@@ -49,28 +49,28 @@ final class FountainBasinPartBlockTest {
 
     @Test
     void mirrorsTransformEveryHorizontalOffset() {
-        for (int offsetX = -2; offsetX <= 2; offsetX++) {
-            for (int offsetZ = -2; offsetZ <= 2; offsetZ++) {
+        for (int getX = -2; getX <= 2; getX++) {
+            for (int getZ = -2; getZ <= 2; getZ++) {
                 assertMirroredOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockMirror.NONE,
-                        offsetX,
-                        offsetZ
+                        getX,
+                        getZ,
+                        Mirror.NONE,
+                        getX,
+                        getZ
                 );
                 assertMirroredOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockMirror.LEFT_RIGHT,
-                        offsetX,
-                        -offsetZ
+                        getX,
+                        getZ,
+                        Mirror.LEFT_RIGHT,
+                        getX,
+                        -getZ
                 );
                 assertMirroredOffset(
-                        offsetX,
-                        offsetZ,
-                        BlockMirror.FRONT_BACK,
-                        -offsetX,
-                        offsetZ
+                        getX,
+                        getZ,
+                        Mirror.FRONT_BACK,
+                        -getX,
+                        getZ
                 );
             }
         }
@@ -80,24 +80,24 @@ final class FountainBasinPartBlockTest {
     void structureTransformsKeepEveryPartOwnedByItsTransformedAnchor() {
         BlockPos anchor = new BlockPos(10, 64, 20);
         BlockPos pivot = new BlockPos(3, 0, -5);
-        for (BlockMirror mirror : BlockMirror.values()) {
-            for (BlockRotation rotation : BlockRotation.values()) {
-                BlockPos transformedAnchor = StructureTemplate.transformAround(
+        for (Mirror mirror : Mirror.values()) {
+            for (Rotation rotation : Rotation.values()) {
+                BlockPos transformedAnchor = StructureTemplate.transform(
                         anchor,
                         mirror,
                         rotation,
                         pivot
                 );
-                for (int offsetX = -2; offsetX <= 2; offsetX++) {
-                    for (int offsetZ = -2; offsetZ <= 2; offsetZ++) {
-                        BlockPos transformedPart = StructureTemplate.transformAround(
-                                anchor.add(offsetX, OFFSET_Y, offsetZ),
+                for (int getX = -2; getX <= 2; getX++) {
+                    for (int getZ = -2; getZ <= 2; getZ++) {
+                        BlockPos transformedPart = StructureTemplate.transform(
+                                anchor.offset(getX, OFFSET_Y, getZ),
                                 mirror,
                                 rotation,
                                 pivot
                         );
-                        int mirroredX = FountainPartOffsetTransform.mirroredX(offsetX, mirror);
-                        int mirroredZ = FountainPartOffsetTransform.mirroredZ(offsetZ, mirror);
+                        int mirroredX = FountainPartOffsetTransform.mirroredX(getX, mirror);
+                        int mirroredZ = FountainPartOffsetTransform.mirroredZ(getZ, mirror);
                         int transformedX = FountainPartOffsetTransform.rotatedX(
                                 mirroredX,
                                 mirroredZ,
@@ -108,7 +108,7 @@ final class FountainBasinPartBlockTest {
                                 mirroredZ,
                                 rotation
                         );
-                        BlockPos resolvedAnchor = transformedPart.add(
+                        BlockPos resolvedAnchor = transformedPart.offset(
                                 -transformedX,
                                 -OFFSET_Y,
                                 -transformedZ
@@ -122,7 +122,7 @@ final class FountainBasinPartBlockTest {
 
     private static void assertRotatedOffset(int sourceX,
                                             int sourceZ,
-                                            BlockRotation rotation,
+                                            Rotation rotation,
                                             int expectedX,
                                             int expectedZ) {
         assertEquals(
@@ -137,7 +137,7 @@ final class FountainBasinPartBlockTest {
 
     private static void assertMirroredOffset(int sourceX,
                                              int sourceZ,
-                                             BlockMirror mirror,
+                                             Mirror mirror,
                                              int expectedX,
                                              int expectedZ) {
         assertEquals(

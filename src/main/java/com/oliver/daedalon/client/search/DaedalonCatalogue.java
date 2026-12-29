@@ -1,10 +1,10 @@
 package com.oliver.daedalon.client.search;
 
 import com.oliver.daedalon.registry.ModItems;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,16 +23,16 @@ public final class DaedalonCatalogue {
 
     public static Groups groups() { return Holder.GROUPS; }
 
-    public static Text designName(String family) {
-        return Text.translatable("catalogue.daedalon.design." + family);
+    public static Component designName(String family) {
+        return Component.translatable("catalogue.daedalon.design." + family);
     }
 
-    public static Text formName(String form) {
-        return Text.translatable("catalogue.daedalon.form." + form);
+    public static Component formName(String form) {
+        return Component.translatable("catalogue.daedalon.form." + form);
     }
 
-    public static Text materialName(String material) {
-        return Text.translatable("catalogue.daedalon.material." + material);
+    public static Component materialName(String material) {
+        return Component.translatable("catalogue.daedalon.material." + material);
     }
 
     /** Only changes a newly built group's member list, never the registry or Creative order. */
@@ -73,7 +73,7 @@ public final class DaedalonCatalogue {
         Map<String, List<ItemStack>> materials = orderedGroups(index.materials());
         List<ItemStack> ordered = new ArrayList<>(items.size());
         for (Item item : items) {
-            var id = Registries.ITEM.getId(item);
+            var id = BuiltInRegistries.ITEM.getKey(item);
             if (!"daedalon".equals(id.getNamespace())) continue;
             var entry = index.entry(id.getPath());
             if (entry == null) continue;

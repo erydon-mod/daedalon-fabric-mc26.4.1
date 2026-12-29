@@ -2,12 +2,12 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.CapitalBlock;
 import com.oliver.daedalon.block.CapitalTransition;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 /** One shallow square-to-round collar, shared by every capital carving and material. */
 final class CapitalTransitionMesh {
@@ -19,23 +19,23 @@ final class CapitalTransitionMesh {
 
     private CapitalTransitionMesh() { }
 
-    static void emit(CapitalTransition transition, CapitalBlock.Size size, BlockPos pos, RenderContext context) {
+    static void emit(CapitalTransition transition, CapitalBlock.Size size, BlockPos pos, QuadEmitter context) {
         Mesh[] cells = CACHE.computeIfAbsent(KEYS[transition.ordinal()][size.ordinal()], CapitalTransitionMesh::create);
         int width = size == CapitalBlock.Size.DOUBLE ? 2 : 1;
         for (int z = 0; z < width; z++) for (int x = 0; x < width; x++) {
             context.pushTransform(CapitalTransitionUvTransform.forCell(pos, x, z));
-            try { cells[x + z * width].outputTo(context.getEmitter()); }
+            try { cells[x + z * width].outputTo(context); }
             finally { context.popTransform(); }
         }
     }
 
     private static Mesh[] create(Key key) {
         int width = key.size == CapitalBlock.Size.DOUBLE ? 2 : 1;
-        var builders = new net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder[width * width];
-        for (int i = 0; i < builders.length; i++) builders[i] = RendererAccess.INSTANCE.getRenderer().meshBuilder();
+        var builders = new net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh[width * width];
+        for (int i = 0; i < builders.length; i++) builders[i] = Renderer.get().mutableMesh();
         if (key.transition.isPilaster()) {
             if (width == 1) pilaster(builders,key.transition.pilasterFacing());
-            return java.util.Arrays.stream(builders).map(net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder::build).toArray(Mesh[]::new);
+            return java.util.Arrays.stream(builders).map(net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh::immutableCopy).toArray(Mesh[]::new);
         }
         double[][][] rings = rings(key.transition, key.size);
         int count = rings[0].length;
@@ -57,7 +57,7 @@ final class CapitalTransitionMesh {
             // The resource triangulation is counter-clockwise in X/Z, hence downward in world space.
             face(builders, width, a, b, c, c);
         }
-        return java.util.Arrays.stream(builders).map(net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder::build).toArray(Mesh[]::new);
+        return java.util.Arrays.stream(builders).map(net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh::immutableCopy).toArray(Mesh[]::new);
     }
 
     /** The collar follows the shaft, even when the player turns the carving independently. */
@@ -65,16 +65,16 @@ final class CapitalTransitionMesh {
         return transition.rings(size);
     }
 
-    static void pilaster(net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder[] builders, Direction mount) {
+    static void pilaster(net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh[] builders, Direction mount) {
         com.oliver.daedalon.block.CapitalPilaster.triangles(mount,(a,b,c)->face(builders,1,a,b,c,c,mount));
     }
 
-    private static void face(net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder[] builders, int width,
+    private static void face(net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh[] builders, int width,
                              double[] a, double[] b, double[] c, double[] d) {
         face(builders,width,a,b,c,d,null);
     }
 
-    private static void face(net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder[] builders, int width,
+    private static void face(net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh[] builders, int width,
                              double[] a, double[] b, double[] c, double[] d, Direction mount) {
         if (c != d) {
             // Shaft flutes make the loft non-planar. Give each triangle its own correct terrain normal.
@@ -95,7 +95,7 @@ final class CapitalTransitionMesh {
         if (mount!=null) {
             var pts=java.util.stream.Stream.of(a,b,c).map(p->CapitalWorldMesh.Vertex.point(p[0],p[1],p[2])).toList();
             for(var patch:CapitalWorldMesh.splitTriangle(pts.get(0),pts.get(1),pts.get(2),
-                    .5-.5*mount.getOffsetX(),.5-.5*mount.getOffsetZ()))
+                    .5-.5*mount.getStepX(),.5-.5*mount.getStepZ()))
                 emitPatch(builders,width,patch.projection(),patch.vertices().stream().map(v->v.point()).toList(),
                         nx,ny,nz,direction);
             return;
@@ -116,13 +116,13 @@ final class CapitalTransitionMesh {
         }
     }
 
-    private static void emitPatch(net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder[] builders, int width,
+    private static void emitPatch(net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh[] builders, int width,
                                   Direction projection, java.util.List<double[]> patch,
                                   double nx, double ny, double nz, Direction lightingFace) {
         for (int z = 0; z < width; z++) for (int x = 0; x < width; x++) {
             var polygon = clipToCell(patch, x, z);
             for (int i = 1; i + 1 < polygon.size(); i++) {
-                QuadEmitter emitter = builders[x + width * z].getEmitter();
+                QuadEmitter emitter = builders[x + width * z].emitter();
                 double[][] points = {polygon.get(0), polygon.get(i), polygon.get(i + 1), polygon.get(i + 1)};
                 if (areaSquared(points[0], points[1], points[2]) < 1e-24) continue;
                 for (int vertex = 0; vertex < 4; vertex++) {

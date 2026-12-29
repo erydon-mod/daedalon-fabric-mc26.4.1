@@ -2,8 +2,8 @@ package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.SizedDecorBlock;
 import com.oliver.daedalon.block.DecorShapeTransforms;
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ObeliskSizeMeshTest {
     @Test void threeSizeChoicesUseTheApprovedTwoThreeAndFiveBlockProfiles() throws Exception {
         assertEquals(List.of("small", "medium", "large"),
-                java.util.Arrays.stream(SizedDecorBlock.Size.values()).map(SizedDecorBlock.Size::asString).toList());
+                java.util.Arrays.stream(SizedDecorBlock.Size.values()).map(SizedDecorBlock.Size::getSerializedName).toList());
         assertEquals(2, 3F * SizedDecorBlock.Size.SMALL.scale());
         assertEquals(3, 3F * SizedDecorBlock.Size.MEDIUM.scale());
         assertEquals(5, 3F * SizedDecorBlock.Size.LARGE.scale());
@@ -23,7 +23,7 @@ final class ObeliskSizeMeshTest {
         var constructor = type.getDeclaredConstructor(float.class); constructor.setAccessible(true);
         for (var size : new SizedDecorBlock.Size[]{SizedDecorBlock.Size.SMALL, SizedDecorBlock.Size.MEDIUM}) {
             Quad quad = new Quad();
-            ((RenderContext.QuadTransform) constructor.newInstance(size.scale())).transform(quad.view);
+            ((QuadTransform) constructor.newInstance(size.scale())).transform(quad.view);
             for (int i = 0; i < 4; i++) {
                 assertEquals(.5F + (Quad.XYZ[i][0] - .5F) * size.scale(), quad.xyz[i][0]);
                 assertEquals(Quad.XYZ[i][1] * size.scale(), quad.xyz[i][1]);
@@ -39,16 +39,16 @@ final class ObeliskSizeMeshTest {
         var constructor = type.getDeclaredConstructor(float.class, float.class, float.class);
         constructor.setAccessible(true);
         float distance = DecorShapeTransforms.OFFSET_DISTANCE;
-        for (var size : SizedDecorBlock.Size.values()) for (float[] offset : new float[][]{
+        for (var size : SizedDecorBlock.Size.values()) for (float[] move : new float[][]{
                 {0, -distance}, {distance, 0}, {0, distance}, {-distance, 0}}) {
             // Large's source has already passed through the existing repeat-safe clipping/scaling path.
             float scale = size == SizedDecorBlock.Size.LARGE ? 1 : size.scale();
             Quad quad = new Quad();
-            ((RenderContext.QuadTransform) constructor.newInstance(scale, offset[0], offset[1])).transform(quad.view);
+            ((QuadTransform) constructor.newInstance(scale, move[0], move[1])).transform(quad.view);
             for (int i = 0; i < 4; i++) {
-                assertEquals(.5F + (Quad.XYZ[i][0] - .5F) * scale + offset[0], quad.xyz[i][0]);
+                assertEquals(.5F + (Quad.XYZ[i][0] - .5F) * scale + move[0], quad.xyz[i][0]);
                 assertEquals(Quad.XYZ[i][1] * scale, quad.xyz[i][1]);
-                assertEquals(.5F + (Quad.XYZ[i][2] - .5F) * scale + offset[1], quad.xyz[i][2]);
+                assertEquals(.5F + (Quad.XYZ[i][2] - .5F) * scale + move[1], quad.xyz[i][2]);
                 assertEquals(.5F + (Quad.UV[i][0] - .5F) * scale, quad.uv[i][0]);
                 assertEquals(.5F + (Quad.UV[i][1] - .5F) * scale, quad.uv[i][1]);
             }

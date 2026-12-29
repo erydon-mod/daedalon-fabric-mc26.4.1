@@ -2,9 +2,9 @@ package com.oliver.daedalon.block;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -123,18 +123,18 @@ public final class FountainWaterShape {
     }
 
     /** One-time bounded voxel approximation for collision/selection, never rendering. */
-    VoxelShape prism(double scale, double bottom, double top, boolean expand) {
+    VoxelShape prism(double scale, double bottom, double top, boolean inflate) {
         float minX = x[0], maxX = x[0];
         for (float value : x) {
             minX = Math.min(minX, value);
             maxX = Math.max(maxX, value);
         }
-        VoxelShape result = VoxelShapes.empty();
+        VoxelShape result = Shapes.empty();
         double width = (maxX - minX) / PRISM_STRIPS;
         for (int strip = 0; strip < PRISM_STRIPS; strip++) {
             double left = minX + strip * width;
             double right = left + width;
-            double lower = expand ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
+            double lower = inflate ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
             double upper = -lower;
             for (double sample : new double[]{left + 1.0E-8D, (left + right) * 0.5D, right - 1.0E-8D}) {
                 double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
@@ -145,13 +145,13 @@ public final class FountainWaterShape {
                         high = Math.max(high, value);
                     }
                 }
-                lower = expand ? Math.min(lower, low) : Math.max(lower, low);
-                upper = expand ? Math.max(upper, high) : Math.min(upper, high);
+                lower = inflate ? Math.min(lower, low) : Math.max(lower, low);
+                upper = inflate ? Math.max(upper, high) : Math.min(upper, high);
             }
             if (lower < upper) {
-                result = VoxelShapes.combine(result, VoxelShapes.cuboid(
+                result = Shapes.joinUnoptimized(result, Shapes.create(
                         0.5D + left * scale, bottom, 0.5D + lower * scale,
-                        0.5D + right * scale, top, 0.5D + upper * scale), BooleanBiFunction.OR);
+                        0.5D + right * scale, top, 0.5D + upper * scale), BooleanOp.OR);
             }
         }
         return result;

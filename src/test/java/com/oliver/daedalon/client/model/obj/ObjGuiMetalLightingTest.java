@@ -1,18 +1,18 @@
 package com.oliver.daedalon.client.model.obj;
 
 import org.junit.jupiter.api.Test;
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ObjGuiMetalLightingTest {
     @Test void onlyAuthoredMetalMaterialsReceiveReflections() {
         for (String texture : new String[]{"block/bronze", "block/silver", "block/urn_diota_bronze_handles"}) {
-            assertTrue(ObjGuiMetalLighting.isMetalTexture(Identifier.of("daedalon", texture)));
+            assertTrue(ObjGuiMetalLighting.isMetalTexture(Identifier.fromNamespaceAndPath("daedalon", texture)));
         }
-        assertFalse(ObjGuiMetalLighting.isMetalTexture(Identifier.of("daedalon", "block/statue_spartan_promachos_glacium")));
-        assertFalse(ObjGuiMetalLighting.isMetalTexture(Identifier.of("daedalon", "block/white")));
-        assertFalse(ObjGuiMetalLighting.isMetalTexture(Identifier.of("other", "block/silver")));
+        assertFalse(ObjGuiMetalLighting.isMetalTexture(Identifier.fromNamespaceAndPath("daedalon", "block/statue_spartan_promachos_glacium")));
+        assertFalse(ObjGuiMetalLighting.isMetalTexture(Identifier.fromNamespaceAndPath("daedalon", "block/white")));
+        assertFalse(ObjGuiMetalLighting.isMetalTexture(Identifier.fromNamespaceAndPath("other", "block/silver")));
     }
 
     @Test void reflectionsFollowSurfaceDirectionAndRemainBoundedAcrossTheHemisphere() {

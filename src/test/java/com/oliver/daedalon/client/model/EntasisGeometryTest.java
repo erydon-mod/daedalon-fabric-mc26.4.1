@@ -2,7 +2,7 @@ package com.oliver.daedalon.client.model;
 
 import com.oliver.daedalon.block.CapitalTransition;
 import com.oliver.daedalon.block.EntasisProfile;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -62,11 +62,11 @@ final class EntasisGeometryTest {
         checkJoin(EntasisProfile.STRAIGHT, false, taperStart);
         checkJoin(EntasisProfile.STRAIGHT, true, taperStart);
         for (int length = 2; length <= EntasisProfile.MAX_TAPER_BLOCKS; length++) {
-            for (int offset = 0; offset < length - 1; offset++) {
-                int lower = EntasisProfile.slice(length, offset);
-                int upper = EntasisProfile.slice(length, offset + 1);
+            for (int move = 0; move < length - 1; move++) {
+                int lower = EntasisProfile.slice(length, move);
+                int upper = EntasisProfile.slice(length, move + 1);
                 checkJoin(lower, false, upper);
-                if (offset == 0) checkJoin(lower, true, upper);
+                if (move == 0) checkJoin(lower, true, upper);
             }
         }
     }

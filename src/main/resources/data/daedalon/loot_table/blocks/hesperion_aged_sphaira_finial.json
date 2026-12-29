@@ -10,11 +10,9 @@
           "name": "daedalon:hesperion_aged_sphaira_finial"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

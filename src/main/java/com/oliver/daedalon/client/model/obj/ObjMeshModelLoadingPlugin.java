@@ -23,21 +23,29 @@ import com.oliver.daedalon.registry.DecorMetal;
 import com.oliver.daedalon.registry.ArchitecturalFinish;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
-import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.minecraft.block.Block;
-import net.minecraft.client.render.model.BakedModel;
-import net.minecraft.client.render.model.Baker;
-import net.minecraft.client.render.model.ModelBakeSettings;
-import net.minecraft.client.render.model.UnbakedModel;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
-import net.minecraft.client.render.model.json.Transformation;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.util.ModelIdentifier;
-import net.minecraft.client.util.SpriteIdentifier;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.registry.Registries;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.util.Identifier;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
+import net.minecraft.client.resources.model.ResolvableModel;
+import net.minecraft.world.level.block.state.BlockState;
+import com.oliver.daedalon.block.MonopterosBlock;
+import net.fabricmc.fabric.api.client.model.loading.v1.ExtraModelKey;
+import net.fabricmc.fabric.api.client.model.loading.v1.UnbakedExtraModel;
+import net.fabricmc.fabric.api.client.model.loading.v1.FabricModelManager;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.model.ModelBaker;
+import net.minecraft.client.renderer.block.dispatch.ModelState;
+import net.minecraft.client.resources.model.UnbakedModel;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -96,7 +104,7 @@ public final class ObjMeshModelLoadingPlugin {
     );
     private static final Identifier BRONZE_TEXTURE = id("block/bronze");
     private static final Identifier SILVER_TEXTURE = id("block/silver");
-    private static final Identifier WATER_STILL_TEXTURE = Identifier.of(
+    private static final Identifier WATER_STILL_TEXTURE = Identifier.fromNamespaceAndPath(
             "minecraft",
             "block/water_still"
     );
@@ -110,13 +118,19 @@ public final class ObjMeshModelLoadingPlugin {
         return BRONZE_TEXTURE.equals(textureId) || SILVER_TEXTURE.equals(textureId);
     }
 
+    private static final ExtraModelKey<Map<Identifier, BlockStateModel>> ATTACHMENTS =
+            ExtraModelKey.create(() -> "daedalon:attachments");
+
+    static BlockStateModel attachment(Identifier id) {
+        return ((FabricModelManager) Minecraft.getInstance().getModelManager()).getModel(ATTACHMENTS).get(id);
+    }
+
     public static void register() {
-        for (MeshFamily family : activeFamilies()) {
-            PreparableModelLoadingPlugin.register(
-                    (resourceManager, executor) -> load(family, resourceManager, executor),
-                    ObjMeshModelLoadingPlugin::initialize
-            );
-        }
+        PreparableModelLoadingPlugin.register((shared, executor) -> {
+            var jobs = activeFamilies().stream().map(family -> load(family, shared.resourceManager(), executor)).toList();
+            return CompletableFuture.allOf(jobs.toArray(CompletableFuture[]::new))
+                    .thenApply(ignored -> jobs.stream().flatMap(job -> job.join().stream()).toList());
+        }, ObjMeshModelLoadingPlugin::initialize);
     }
 
     public static List<String> blockIds() {
@@ -149,11 +163,11 @@ public final class ObjMeshModelLoadingPlugin {
                                 .containsKey(id(variant.sourceBlockId()))
                                 || variant.sourceBlockId().equals("lantern_chain") && ModBlocks.lanternChain()!=null
                                 || variant.inventoryModelId() != null
-                                && Registries.ITEM.containsId(id(variant.sourceBlockId()))))
+                                && BuiltInRegistries.ITEM.containsKey(id(variant.sourceBlockId()))))
                 .toList();
     }
 
-    private static CompletableFuture<PreparedModels> load(MeshFamily family,
+    private static CompletableFuture<List<PreparedModel>> load(MeshFamily family,
                                                            ResourceManager resourceManager,
                                                            Executor executor) {
         return CompletableFuture.supplyAsync(() -> {
@@ -190,7 +204,7 @@ public final class ObjMeshModelLoadingPlugin {
                         prepared.size(),
                         family.displayName()
                 );
-                return PreparedModels.create(prepared);
+                return prepared;
             } catch (IOException exception) {
                 throw new CompletionException(
                         "Unable to prepare Daedalon " + family.displayName() + " OBJ mesh variants: " + exception.getMessage(),
@@ -200,11 +214,47 @@ public final class ObjMeshModelLoadingPlugin {
         }, executor);
     }
 
-    private static void initialize(PreparedModels prepared, ModelLoadingPlugin.Context context) {
-        for (PreparedModel model : prepared.models()) {
-            context.addModels(model.variant.modelId());
+    private static void initialize(List<PreparedModel> prepared, ModelLoadingPlugin.Context context) {
+        // Index once per reload instead of asking every family to resolve every vanilla model.
+        Map<Identifier, PreparedModel> items = new LinkedHashMap<>();
+        Map<Block, Map<Identifier, PreparedModel>> blocks = new java.util.IdentityHashMap<>();
+        List<PreparedModel> attachments = new ArrayList<>();
+        for (var model : prepared) {
+            var variant = model.variant;
+            if (variant.inventoryModelId() != null) items.put(variant.inventoryModelId(), model);
+            var block = variant.sourceBlockId().equals("lantern_chain")
+                    ? ModBlocks.lanternChain() : ModBlocks.blocksById().get(id(variant.sourceBlockId()));
+            if (variant.containedWater() || block == ModBlocks.lanternChain()) attachments.add(model);
+            if (block != null && !variant.containedWater())
+                blocks.computeIfAbsent(block, ignored -> new LinkedHashMap<>()).put(variant.modelId(), model);
         }
-        context.resolveModel().register(resolveContext -> prepared.resolve(resolveContext.id()));
+        blocks.forEach((block, choices) -> context.registerBlockStateResolver(block, resolver -> {
+            for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                var model = choices.values().iterator().next();
+                if (choices.size() > 1) {
+                    int width = block instanceof MonopterosBlock ? state.getValue(MonopterosBlock.DIAMETER).metres
+                            : state.getValue(BenchBlock.WIDTH);
+                    int standard = block instanceof MonopterosBlock ? 6 : BenchBlock.DEFAULT_WIDTH;
+                    String path = model.variant.sourceBlockId();
+                    model = choices.get(id(width == standard ? "mesh/" + path : "mesh/internal/" + path + "_" + width + "m"));
+                }
+                resolver.setModel(state, Objects.requireNonNull(model));
+            }
+        }));
+        context.addModel(ATTACHMENTS, new UnbakedExtraModel<>() {
+            @Override public void resolveDependencies(ResolvableModel.Resolver resolver) {
+                for (var model : attachments) model.resolveDependencies(resolver);
+            }
+            @Override public Map<Identifier, BlockStateModel> bake(ModelBaker baker) {
+                Map<Identifier, BlockStateModel> baked = new LinkedHashMap<>();
+                for (var model : attachments) baked.put(model.variant.modelId(), model.bake(baker));
+                return Map.copyOf(baked);
+            }
+        });
+        context.modifyItemModelAfterBake().register((original, info) -> {
+            var model = items.get(info.itemId());
+            return model == null ? original : model.bake(info.bakingContext().blockModelBaker()).itemModel();
+        });
     }
 
     private static List<MeshVariant> createSpartanVariants() {
@@ -509,7 +559,7 @@ public final class ObjMeshModelLoadingPlugin {
         Identifier texture = metal == DecorMetal.BRONZE ? BRONZE_TEXTURE : SILVER_TEXTURE;
         return new MeshVariant(
                 id("mesh/" + blockId),
-                new ModelIdentifier(id(blockId), "inventory"),
+                id(blockId),
                 id("item/" + blockId),
                 id(blockId),
                 texture,
@@ -590,7 +640,7 @@ public final class ObjMeshModelLoadingPlugin {
             Identifier texture = id("block/" + finish.id());
             variants.add(new MeshVariant(
                     id("mesh/" + blockId),
-                    new ModelIdentifier(id(blockId), "inventory"),
+                    id(blockId),
                     id("item/" + blockId), id(blockId), texture, texture,
                     WorldTexturePhase.detailedSurface(), blockId, true, false));
         }
@@ -638,7 +688,7 @@ public final class ObjMeshModelLoadingPlugin {
                 : detailedTextureBlockId(textureBlockId);
         return new MeshVariant(
                 id("mesh/" + blockId),
-                new ModelIdentifier(id(blockId), "inventory"),
+                id(blockId),
                 id("item/" + blockId),
                 id(blockId),
                 id("block/" + repeatTextureBlockId),
@@ -655,7 +705,7 @@ public final class ObjMeshModelLoadingPlugin {
     private static MeshVariant urnVariant(String blockId, String textureBlockId) {
         return new MeshVariant(
                 id("mesh/" + blockId),
-                new ModelIdentifier(id(blockId), "inventory"),
+                id(blockId),
                 id("item/" + blockId),
                 id(blockId),
                 id("block/" + detailedTextureBlockId(textureBlockId)),
@@ -692,11 +742,11 @@ public final class ObjMeshModelLoadingPlugin {
     }
 
     private static Identifier id(String path) {
-        return Identifier.of(Daedalon.MOD_ID, path);
+        return Identifier.fromNamespaceAndPath(Daedalon.MOD_ID, path);
     }
 
     private record MeshVariant(Identifier modelId,
-                               ModelIdentifier inventoryModelId,
+                               Identifier inventoryModelId,
                                Identifier itemFileModelId,
                                Identifier plainItemModelId,
                                Identifier textureId,
@@ -729,30 +779,6 @@ public final class ObjMeshModelLoadingPlugin {
         }
     }
 
-    private record PreparedModels(List<PreparedModel> models, Map<Identifier, UnbakedModel> byModelId) {
-        private static PreparedModels create(List<PreparedModel> models) {
-            Map<Identifier, UnbakedModel> byModelId = new LinkedHashMap<>();
-            for (PreparedModel model : models) {
-                MeshVariant variant = model.variant;
-                byModelId.put(variant.modelId(), model.unbakedModel);
-                if (variant.inventoryModelId() != null) {
-                    byModelId.put(variant.itemFileModelId(), model.unbakedModel);
-                    byModelId.put(variant.plainItemModelId(), model.unbakedModel);
-                }
-            }
-            // In 1.21 the model resolver receives resource IDs, including item/<path>.
-            // Top-level inventory variants are separate ModelIdentifier records.
-            return new PreparedModels(
-                    List.copyOf(models),
-                    Collections.unmodifiableMap(new LinkedHashMap<>(byModelId))
-            );
-        }
-
-        private UnbakedModel resolve(Identifier modelId) {
-            return byModelId.get(modelId);
-        }
-    }
-
     private static final class SharedGeometry {
         private final ObjMeshDefinition definition;
         private final Map<String, Identifier> materialTextures;
@@ -763,8 +789,6 @@ public final class ObjMeshModelLoadingPlugin {
         private ObjMeshData itemData;
         private Mesh itemMesh;
         private ObjMeshBakedModel.GeometryBakeResult baked;
-        private ObjGuiIconTemplate guiIconTemplate;
-        private Transformation guiTransformation;
 
         private SharedGeometry(ObjMeshDefinition definition,
                                ObjMeshData data,
@@ -781,20 +805,8 @@ public final class ObjMeshModelLoadingPlugin {
             this.itemData = itemData;
         }
 
-        private synchronized ObjMeshBakedModel.GeometryBakeResult bake(BakedModel metadataModel) {
-            Transformation requestedGuiTransformation = metadataModel.getTransformation()
-                    .getTransformation(ModelTransformationMode.GUI);
-            if (baked != null) {
-                if (!guiTransformation.equals(requestedGuiTransformation)) {
-                    guiIconTemplate = null;
-                    Daedalon.LOGGER.warn(
-                            "[Daedalon OBJ GUI] {} material variants use different GUI transforms; using full-model fallback",
-                            definition.objId()
-                    );
-                }
-                return baked;
-            }
-
+        private synchronized ObjMeshBakedModel.GeometryBakeResult bake() {
+            if (baked != null) return baked;
             ObjMeshData sourceData = Objects.requireNonNull(
                     data,
                     "OBJ source data was released before shared geometry was baked"
@@ -816,30 +828,10 @@ public final class ObjMeshModelLoadingPlugin {
                         itemDefinition.objId(), itemBake.emittedQuadCount(), modelCount
                 );
             }
-            guiTransformation = requestedGuiTransformation;
-            try {
-                Mesh iconMesh=baked.lanternParts()==null?baked.mesh():baked.lanternParts().iconMesh();
-                int[] iconCount={0};iconMesh.forEach(q->iconCount[0]++);
-                guiIconTemplate = ObjGuiIconTemplate.create(
-                        iconMesh,
-                        guiTransformation,
-                        iconCount[0],
-                        // Keep the frieze's authored size relative to its original
-                        // 0.6 GUI scale; automatic framing otherwise cancels it.
-                        FriezeBlock.isMeshPath(sourceData.objId().getPath())
-                                ? guiTransformation.scale.x() / 0.6F : 1.0F
-                );
-            } catch (RuntimeException exception) {
-                guiIconTemplate = null;
-                Daedalon.LOGGER.warn(
-                        "[Daedalon OBJ GUI] Unable to prepare full-mesh icon template for {}; using full-model fallback",
-                        sourceData.objId(),
-                        exception
-                );
-            }
+            // ItemModel identity now drives vanilla's GUI atlas cache. Skip CPU rasterization.
             String mtl = sourceData.mtlIds().isEmpty() ? "none" : sourceData.mtlIds().toString();
             Daedalon.LOGGER.debug(
-                    "[Daedalon OBJ Mesh] shared geometry cache MISS obj={} mtl={} vertices={} uvs={} normals={} triangles={} quads={} triangulatedNgons={} fabricQuads={} guiIconSourceQuads={} guiIconSamples={} materials={} objects={} groups={} originalBounds={} transformedBounds={} parseMs={} bakeMs={} normalMode={} smoothAngle={} uvProjection={} worldTexturePhases={} worldTextureMaxUOffset={} smoothedNormalCorners={} repairedNormals={} repairedUvFaces={} degenerateFaces={} approxVertexBytes={} meshIdentity={} materialModels={}",
+                    "[Daedalon OBJ Mesh] shared geometry cache MISS obj={} mtl={} vertices={} uvs={} normals={} triangles={} quads={} triangulatedNgons={} fabricQuads={} materials={} objects={} groups={} originalBounds={} transformedBounds={} parseMs={} bakeMs={} normalMode={} smoothAngle={} uvProjection={} worldTexturePhases={} worldTextureMaxUOffset={} smoothedNormalCorners={} repairedNormals={} repairedUvFaces={} degenerateFaces={} approxVertexBytes={} meshIdentity={} materialModels={}",
                     sourceData.objId(),
                     mtl,
                     sourceData.positions().size(),
@@ -849,8 +841,6 @@ public final class ObjMeshModelLoadingPlugin {
                     sourceData.sourceQuadCount(),
                     sourceData.triangulatedNgonCount(),
                     baked.emittedQuadCount(),
-                    guiIconTemplate == null ? 0 : guiIconTemplate.sourceQuadCount(),
-                    guiIconTemplate == null ? 0 : guiIconTemplate.coveredSampleCount(),
                     sourceData.materialCount(),
                     sourceData.objectCount(),
                     sourceData.groupCount(),
@@ -884,17 +874,13 @@ public final class ObjMeshModelLoadingPlugin {
             return baked;
         }
 
-        private ObjGuiIconTemplate guiIconTemplate() {
-            return guiIconTemplate;
-        }
-
         private PlanterContentsSurface planterSurface;
 
-        private synchronized PlanterContentsSurface planterSurface(Function<SpriteIdentifier, Sprite> textureGetter) {
+        private synchronized PlanterContentsSurface planterSurface(Function<Material, TextureAtlasSprite> textureGetter) {
             if (planterSurface == null) {
                 String path = definition.objId().getPath();
                 int width = Integer.parseInt(path.substring(path.lastIndexOf('_') + 1, path.length() - "m.obj".length()));
-                Sprite sprite = textureGetter.apply(new SpriteIdentifier(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE,
+                TextureAtlasSprite sprite = textureGetter.apply(new Material(
                         id("block/anthophoros_earth_" + width + "m")));
                 planterSurface = new PlanterContentsSurface(AnthophorosFillProfile.forWidth(width), sprite);
             }
@@ -902,10 +888,10 @@ public final class ObjMeshModelLoadingPlugin {
         }
 
         private ResolvedMaterials resolveMaterials(ObjMeshBakedModel.GeometryBakeResult geometry,
-                                                   Function<SpriteIdentifier, Sprite> textureGetter,
+                                                   Function<Material, TextureAtlasSprite> textureGetter,
                                                    Identifier variantTextureId,
-                                                   Sprite variantSprite) {
-            List<Sprite> sprites = new ArrayList<>(geometry.materialNames().size());
+                                                   TextureAtlasSprite variantSprite) {
+            List<TextureAtlasSprite> sprites = new ArrayList<>(geometry.materialNames().size());
             List<Identifier> textureIds = new ArrayList<>(geometry.materialNames().size());
             List<Boolean> worldPhaseMaterials = new ArrayList<>(geometry.materialNames().size());
             boolean lantern = LanternMeshParts.isPath(definition.objId().getPath());
@@ -915,11 +901,9 @@ public final class ObjMeshModelLoadingPlugin {
                 // A metal lantern still has clear glass, flame cards, lead frames and its bronze burner.
                 Identifier textureId = usesMetalTexture(variantTextureId) && !lantern ? null : materialTexture(materialName);
                 Identifier resolvedTextureId = textureId == null ? variantTextureId : textureId;
-                Sprite sprite = textureId == null
+                TextureAtlasSprite sprite = textureId == null
                         ? variantSprite
-                        : textureGetter.apply(new SpriteIdentifier(
-                                PlayerScreenHandler.BLOCK_ATLAS_TEXTURE,
-                                textureId
+                        : textureGetter.apply(new Material(textureId
                         ));
                 sprites.add(sprite);
                 textureIds.add(resolvedTextureId);
@@ -943,51 +927,41 @@ public final class ObjMeshModelLoadingPlugin {
         }
     }
 
-    private static final class PreparedModel {
+    private static final class PreparedModel implements BlockStateModel.UnbakedRoot {
         private final Identifier displayModel;
         private final MeshVariant variant;
         private final SharedGeometry geometry;
-        private final ObjMeshUnbakedModel unbakedModel;
         private ObjMeshBakedModel bakedModel;
 
         private PreparedModel(Identifier displayModel, MeshVariant variant, SharedGeometry geometry) {
             this.displayModel = displayModel;
             this.variant = variant;
             this.geometry = geometry;
-            this.unbakedModel = new ObjMeshUnbakedModel(this);
         }
 
-        private synchronized BakedModel bake(Baker baker,
-                                             Function<SpriteIdentifier, Sprite> textureGetter,
-                                             ModelBakeSettings settings) {
-            if (bakedModel != null) {
-                return bakedModel;
-            }
+        @Override public void resolveDependencies(ResolvableModel.Resolver resolver) { resolver.markDependency(displayModel); }
+        @Override public Object visualEqualityGroup(BlockState state) { return state; }
+        @Override public BlockStateModel bake(BlockState state, ModelBaker baker) { return bake(baker); }
 
-            BakedModel metadataModel = Objects.requireNonNull(
-                    baker.bake(displayModel, settings),
-                    "Missing display metadata model " + displayModel
-            );
-            Sprite materialSprite = textureGetter.apply(new SpriteIdentifier(
-                    PlayerScreenHandler.BLOCK_ATLAS_TEXTURE,
-                    variant.textureId()
+        private synchronized ObjMeshBakedModel bake(ModelBaker baker) {
+            if (bakedModel != null) return bakedModel;
+            var display = baker.getModel(displayModel);
+            ItemTransforms metadataModel = display.getTopTransforms();
+            Function<Material, TextureAtlasSprite> textureGetter = material -> baker.materials().get(material, display).sprite();
+            TextureAtlasSprite materialSprite = textureGetter.apply(new Material(variant.textureId()
             ));
-            Sprite particleSprite = textureGetter.apply(new SpriteIdentifier(
-                    PlayerScreenHandler.BLOCK_ATLAS_TEXTURE,
-                    variant.particleTextureId()
+            TextureAtlasSprite particleSprite = textureGetter.apply(new Material(variant.particleTextureId()
             ));
             Block waterBlock = ModBlocks.blocksById().get(id(variant.sourceBlockId()));
             boolean containsWater = variant.containedWater()
                     || waterBlock instanceof FountainBasinBlock
                     || waterBlock instanceof LouterionBasinBlock
                     || waterBlock instanceof AnthophorosBlock;
-            Sprite containedWaterSprite = containsWater
-                    ? textureGetter.apply(new SpriteIdentifier(
-                            PlayerScreenHandler.BLOCK_ATLAS_TEXTURE,
-                            WATER_STILL_TEXTURE
+            TextureAtlasSprite containedWaterSprite = containsWater
+                    ? textureGetter.apply(new Material(WATER_STILL_TEXTURE
                     ))
                     : null;
-            ObjMeshBakedModel.GeometryBakeResult bakedGeometry = geometry.bake(metadataModel);
+            ObjMeshBakedModel.GeometryBakeResult bakedGeometry = geometry.bake();
             ResolvedMaterials materials = geometry.resolveMaterials(
                     bakedGeometry,
                     textureGetter,
@@ -1002,7 +976,6 @@ public final class ObjMeshModelLoadingPlugin {
                     materials.sprites(),
                     materials.worldPhaseMaterials(),
                     variant.worldTexturePhase(),
-                    geometry.guiIconTemplate(),
                     materials.textureIds(),
                     variant.modelId(),
                     containedWaterSprite,
@@ -1013,7 +986,7 @@ public final class ObjMeshModelLoadingPlugin {
     }
 
     private record ResolvedMaterials(
-            List<Sprite> sprites,
+            List<TextureAtlasSprite> sprites,
             List<Identifier> textureIds,
             List<Boolean> worldPhaseMaterials
     ) {
@@ -1024,28 +997,4 @@ public final class ObjMeshModelLoadingPlugin {
         }
     }
 
-    private static final class ObjMeshUnbakedModel implements UnbakedModel {
-        private final PreparedModel prepared;
-
-        private ObjMeshUnbakedModel(PreparedModel prepared) {
-            this.prepared = prepared;
-        }
-
-        @Override
-        public Collection<Identifier> getModelDependencies() {
-            return List.of(prepared.displayModel);
-        }
-
-        @Override
-        public void setParents(Function<Identifier, UnbakedModel> modelLoader) {
-            // The display model supplies item transforms and is baked through Baker.
-        }
-
-        @Override
-        public BakedModel bake(Baker baker,
-                               Function<SpriteIdentifier, Sprite> textureGetter,
-                               ModelBakeSettings rotationContainer) {
-            return prepared.bake(baker, textureGetter, rotationContainer);
-        }
-    }
 }

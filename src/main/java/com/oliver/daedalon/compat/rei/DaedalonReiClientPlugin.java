@@ -9,10 +9,10 @@ import me.shedaniel.rei.api.client.registry.entry.CollapsibleEntryRegistry;
 import me.shedaniel.rei.api.client.registry.entry.EntryRegistry;
 import me.shedaniel.rei.api.common.entry.EntryStack;
 import me.shedaniel.rei.api.common.util.EntryStacks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
@@ -42,9 +42,9 @@ public final class DaedalonReiClientPlugin implements REIClientPlugin {
         // optional REI search-result hook promotes a matched fresh Glacium item.
         var catalogue = DaedalonCatalogue.groups();
         DaedalonReiGroups.plan(catalogue.designs(), catalogue.forms()).forEach(group -> {
-            Text name = group.form() ? DaedalonCatalogue.formName(group.key()) : DaedalonCatalogue.designName(group.key());
-            registry.group(Identifier.of("daedalon", "rei_group_" + group.key()),
-                    Text.literal("Daedalon ").append(name), entries(group.entries()));
+            Component name = group.form() ? DaedalonCatalogue.formName(group.key()) : DaedalonCatalogue.designName(group.key());
+            registry.group(Identifier.fromNamespaceAndPath("daedalon", "rei_group_" + group.key()),
+                    Component.literal("Daedalon ").append(name), entries(group.entries()));
         });
     }
 
@@ -54,7 +54,7 @@ public final class DaedalonReiClientPlugin implements REIClientPlugin {
 
     private static String identifier(EntryStack<?> entry) {
         if (!(entry.getValue() instanceof ItemStack item)) return null;
-        var id = Registries.ITEM.getId(item.getItem());
+        var id = BuiltInRegistries.ITEM.getKey(item.getItem());
         return id.getNamespace().equals("daedalon") ? id.toString() : null;
     }
 }

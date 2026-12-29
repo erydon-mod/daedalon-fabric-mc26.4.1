@@ -2,14 +2,14 @@ package com.oliver.daedalon.block;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.chunk.ChunkSection;
-import net.minecraft.world.chunk.WorldChunk;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,39 +18,39 @@ import java.util.Set;
 
 /** Fills in missing light profiles as old roof chunks become available. */
 public final class MonopterosLightUpgrade {
-    private static final Map<ServerWorld, Pending> WORLDS = new HashMap<>();
+    private static final Map<ServerLevel, Pending> WORLDS = new HashMap<>();
 
     private MonopterosLightUpgrade() { }
 
     public static void register() {
-        ServerChunkEvents.CHUNK_LOAD.register(MonopterosLightUpgrade::collectLegacyParts);
-        ServerTickEvents.END_WORLD_TICK.register(MonopterosLightUpgrade::upgradeReadyParts);
-        ServerWorldEvents.UNLOAD.register((server, world) -> WORLDS.remove(world));
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> MonopterosLightUpgrade.collectLegacyParts(level, chunk));
+        ServerTickEvents.END_LEVEL_TICK.register(MonopterosLightUpgrade::upgradeReadyParts);
+        ServerLevelEvents.UNLOAD.register((server, world) -> WORLDS.remove(world));
     }
 
     private static boolean isLegacy(BlockState state) {
-        return state.getBlock() instanceof MonopterosPartBlock && state.get(MonopterosPartBlock.LIGHT_PROFILE) == 0;
+        return state.getBlock() instanceof MonopterosPartBlock && state.getValue(MonopterosPartBlock.LIGHT_PROFILE) == 0;
     }
 
-    private static void collectLegacyParts(ServerWorld world, WorldChunk chunk) {
+    private static void collectLegacyParts(ServerLevel world, LevelChunk chunk) {
         Pending pending = WORLDS.get(world);
         ChunkPos chunkPos = chunk.getPos();
         if (pending != null) {
-            Set<BlockPos> waiting = pending.awaitingOwner.remove(chunkPos.toLong());
+            Set<BlockPos> waiting = pending.awaitingOwner.remove(chunkPos.pack());
             if (waiting != null) pending.ready.addAll(waiting);
         }
 
-        ChunkSection[] sections = chunk.getSectionArray();
+        LevelChunkSection[] sections = chunk.getSections();
         for (int i = 0; i < sections.length; i++) {
-            ChunkSection section = sections[i];
-            if (section.isEmpty() || !section.hasAny(MonopterosLightUpgrade::isLegacy)) continue;
+            LevelChunkSection section = sections[i];
+            if (section.hasOnlyAir() || !section.maybeHas(MonopterosLightUpgrade::isLegacy)) continue;
             if (pending == null) pending = WORLDS.computeIfAbsent(world, ignored -> new Pending());
-            int sectionY = world.getBottomY() + i * 16;
+            int sectionY = world.getMinY() + i * 16;
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         if (isLegacy(section.getBlockState(x, y, z))) {
-                            pending.ready.add(new BlockPos(chunkPos.getStartX() + x, sectionY + y, chunkPos.getStartZ() + z));
+                            pending.ready.add(new BlockPos(chunkPos.getMinBlockX() + x, sectionY + y, chunkPos.getMinBlockZ() + z));
                         }
                     }
                 }
@@ -58,28 +58,28 @@ public final class MonopterosLightUpgrade {
         }
     }
 
-    private static void upgradeReadyParts(ServerWorld world) {
+    private static void upgradeReadyParts(ServerLevel world) {
         Pending pending = WORLDS.get(world);
         if (pending == null || pending.ready.isEmpty()) return;
         Set<BlockPos> ready = Set.copyOf(pending.ready);
         pending.ready.clear();
         for (BlockPos pos : ready) {
-            if (!world.isChunkLoaded(pos)) continue;
+            if (!world.hasChunkAt(pos)) continue;
             BlockState part = world.getBlockState(pos);
             if (!isLegacy(part)) continue;
             BlockPos anchor = MonopterosPartBlock.anchorPos(pos, part);
-            if (!world.isChunkLoaded(anchor)) {
-                pending.awaitingOwner.computeIfAbsent(new ChunkPos(anchor).toLong(), ignored -> new HashSet<>()).add(pos);
+            if (!world.hasChunkAt(anchor)) {
+                pending.awaitingOwner.computeIfAbsent(ChunkPos.pack(anchor), ignored -> new HashSet<>()).add(pos);
                 continue;
             }
 
             BlockState owner = world.getBlockState(anchor);
             if (!(owner.getBlock() instanceof MonopterosBlock)) continue;
-            MonopterosBlock.Diameter diameter = owner.get(MonopterosBlock.DIAMETER);
+            MonopterosBlock.Diameter diameter = owner.getValue(MonopterosBlock.DIAMETER);
             if (MonopterosGeometry.part(diameter, pos.getX() - anchor.getX(), pos.getY() - anchor.getY(),
                     pos.getZ() - anchor.getZ()).isEmpty()) continue;
             BlockState upgraded = MonopterosPartBlock.withLightProfile(part, diameter);
-            world.setBlockState(pos, upgraded, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+            world.setBlock(pos, upgraded, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
     }
 

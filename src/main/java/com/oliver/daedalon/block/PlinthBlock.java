@@ -1,142 +1,139 @@
 package com.oliver.daedalon.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.block.Waterloggable;
-import net.minecraft.item.Item;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.item.Items;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.BooleanProperty;
-import net.minecraft.state.property.DirectionProperty;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.BlockMirror;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelAccessor;
 
 import java.util.List;
 
 /** Half-, one-, and two-metre plinths that can also control a fountain assembly. */
-public final class PlinthBlock extends Block implements Waterloggable {
-    public static final EnumProperty<Size> SIZE = EnumProperty.of("size", Size.class);
-    public static final BooleanProperty OFFSET = BooleanProperty.of("offset");
-    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
-    public static final BooleanProperty WATERLOGGED = Properties.WATERLOGGED;
+public final class PlinthBlock extends Block implements SimpleWaterloggedBlock {
+    public static final EnumProperty<Size> SIZE = EnumProperty.create("size", Size.class);
+    public static final BooleanProperty OFFSET = BooleanProperty.create("offset");
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
     private final Style style;
     private final String fountainMaterialKey;
 
     /** Decorative metal plinths retain placement controls without fountain attachments. */
-    public PlinthBlock(Settings settings, Style style) {
-        this(settings, style, null);
+    public PlinthBlock(Properties properties, Style style) {
+        this(properties, style, null);
     }
 
-    public PlinthBlock(Settings settings, Style style, String fountainMaterialKey) {
-        super(settings.dynamicBounds());
+    public PlinthBlock(Properties properties, Style style, String fountainMaterialKey) {
+        super(properties.dynamicShape());
         this.style = style;
         if (fountainMaterialKey != null && fountainMaterialKey.isBlank()) {
             throw new IllegalArgumentException("Fountain material key must not be blank");
         }
         this.fountainMaterialKey = fountainMaterialKey;
-        setDefaultState(getStateManager().getDefaultState()
-                .with(SIZE, Size.MEDIUM)
-                .with(OFFSET, false)
-                .with(FACING, Direction.NORTH)
-                .with(WATERLOGGED, false));
+        registerDefaultState(getStateDefinition().any()
+                .setValue(SIZE, Size.MEDIUM)
+                .setValue(OFFSET, false)
+                .setValue(FACING, Direction.NORTH)
+                .setValue(WATERLOGGED, false));
     }
 
     @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SIZE, OFFSET, FACING, WATERLOGGED);
     }
 
-    @Override
-    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-        super.appendTooltip(stack, context, tooltip, type);
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag type) {
         if (!supportsFountains()) return;
-        tooltip.add(Text.translatable("tooltip.daedalon.plinth.fountain").formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("tooltip.daedalon.plinth.fountain_use").formatted(Formatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.daedalon.plinth.fountain").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.daedalon.plinth.fountain_use").withStyle(ChatFormatting.GRAY));
     }
 
     @Override
-    public BlockState getPlacementState(ItemPlacementContext context) {
-        return getDefaultState().with(FACING, context.getHorizontalPlayerFacing())
-                .with(WATERLOGGED, context.getWorld().getFluidState(context.getBlockPos()).getFluid() == Fluids.WATER);
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState().setValue(FACING, context.getHorizontalDirection())
+                .setValue(WATERLOGGED, context.getLevel().getFluidState(context.getClickedPos()).getType() == Fluids.WATER);
     }
 
     @Override
     public FluidState getFluidState(BlockState state) {
-        return state.get(WATERLOGGED) ? Fluids.WATER.getStill(false) : super.getFluidState(state);
+        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
     }
 
     @Override
-    public BlockState getStateForNeighborUpdate(BlockState state, Direction direction,
-                                                BlockState neighborState, WorldAccess world,
-                                                BlockPos pos, BlockPos neighborPos) {
-        if (state.get(WATERLOGGED)) {
-            world.scheduleFluidTick(pos, Fluids.WATER, Fluids.WATER.getTickRate(world));
+    public BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader world,
+                net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction direction,
+                BlockPos neighborPos, BlockState neighborState, net.minecraft.util.RandomSource random) {
+        if (state.getValue(WATERLOGGED)) {
+            ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(world));
         }
-        return super.getStateForNeighborUpdate(state, direction, neighborState, world, pos, neighborPos);
+        return super.updateShape(state, world, ticks, pos, direction, neighborPos, neighborState, random);
     }
 
     @Override
-    public BlockState rotate(BlockState state, BlockRotation rotation) {
-        return state.with(FACING, rotation.rotate(state.get(FACING)));
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
-    public BlockState mirror(BlockState state, BlockMirror mirror) {
-        return rotate(state, mirror.getRotation(state.get(FACING)));
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return rotate(state, mirror.getRotation(state.getValue(FACING)));
     }
 
     @Override
-    public VoxelShape getOutlineShape(BlockState state,
-                                      BlockView world,
+    public VoxelShape getShape(BlockState state,
+                                      BlockGetter world,
                                       BlockPos pos,
-                                      ShapeContext context) {
+                                      CollisionContext context) {
         return shape(state);
     }
 
     @Override
     public VoxelShape getCollisionShape(BlockState state,
-                                        BlockView world,
+                                        BlockGetter world,
                                         BlockPos pos,
-                                        ShapeContext context) {
+                                        CollisionContext context) {
         return shape(state);
     }
 
     @Override
-    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
-        return VoxelShapes.empty();
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return Shapes.empty();
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     public double connectionRise(BlockState state) {
-        return state.get(SIZE).height();
+        return state.getValue(SIZE).height();
     }
 
     public VoxelShape assemblyCollisionShape(BlockState state) {
-        float scale = state.get(SIZE).renderScale();
-        return MeshVoxelShapes.pose(style.resourceStem(), DecorShapeTransforms.horizontalIndex(state.get(FACING)) * 2,
+        float scale = state.getValue(SIZE).renderScale();
+        return MeshVoxelShapes.pose(style.resourceStem(), DecorShapeTransforms.horizontalIndex(state.getValue(FACING)) * 2,
                 scale, scale, scale, .5, 0, .5);
     }
 
@@ -160,16 +157,16 @@ public final class PlinthBlock extends Block implements Waterloggable {
     }
 
     private VoxelShape shape(BlockState state) {
-        float scale = state.get(SIZE).renderScale();
-        Direction facing = state.get(FACING);
-        boolean offset = state.get(OFFSET);
+        float scale = state.getValue(SIZE).renderScale();
+        Direction facing = state.getValue(FACING);
+        boolean move = state.getValue(OFFSET);
         return MeshVoxelShapes.pose(style.resourceStem(), DecorShapeTransforms.horizontalIndex(facing) * 2, scale, scale, scale,
-                .5 + (offset ? facing.getOffsetX() * DecorShapeTransforms.OFFSET_DISTANCE : 0),
-                offset ? DecorShapeTransforms.OFFSET_BASE_Y : 0,
-                .5 + (offset ? facing.getOffsetZ() * DecorShapeTransforms.OFFSET_DISTANCE : 0));
+                .5 + (move ? facing.getStepX() * DecorShapeTransforms.OFFSET_DISTANCE : 0),
+                move ? DecorShapeTransforms.OFFSET_BASE_Y : 0,
+                .5 + (move ? facing.getStepZ() * DecorShapeTransforms.OFFSET_DISTANCE : 0));
     }
 
-    public enum Size implements StringIdentifiable {
+    public enum Size implements StringRepresentable {
         SMALL("small", 0.25F, 0.5F),
         MEDIUM("medium", 0.5F, 1.0F),
         LARGE("large", 1.0F, 2.0F);
@@ -193,7 +190,7 @@ public final class PlinthBlock extends Block implements Waterloggable {
         }
 
         @Override
-        public String asString() {
+        public String getSerializedName() {
             return name;
         }
 

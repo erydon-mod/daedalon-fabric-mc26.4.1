@@ -144,7 +144,7 @@ public final class GlauxDialogueService implements AutoCloseable {
         if (result == null && isInstalledQuestion(n)) result = installed(raw, n, c);
         if (result == null) result = erydonCommands(raw, n, s, e);
         if (result == null) result = collection(raw, n, s, c, e);
-        if (result == null && matches(n, "\\b(?:simpler|more simply|without jargon|less jargon|explain that|explain the last|last part)\\b")) result = simplify(raw, s, e);
+        if (result == null && matches(n, "\\b(?:simpler|more simply|without jargon|less jargon|explain that|explain the last|last part)\\b")) result = optimize(raw, s, e);
         if (result == null && matches(n, "\\b(?:next step|what next|add next|do next)\\b")) result = s.lastEntry != null && !text(s.lastEntry, "nextStep").isEmpty() ? output(text(s.lastEntry, "nextStep"), Route.ANSWER, "next_step", s.lastQuestion) : local(e, "next_step", raw);
         if (result == null && matches(n, "\\b(?:carry on|continue|return|back)\\b.*\\b(?:last|previous|earlier|topic|question|discussed)\\b")) result = recall(raw, s);
         if (result == null && matches(n, "\\b(?:website|your study|take this across|take it across|fuller answer|more detail|go deeper)\\b")) result = handoff(!s.unanswered.isEmpty() ? s.unanswered : !s.lastQuestion.isEmpty() ? s.lastQuestion : raw, s, "I can bring the enquiry and the useful part of our exchange to my study. You can review it before opening the website.");
@@ -355,7 +355,7 @@ public final class GlauxDialogueService implements AutoCloseable {
 
     private Output applyCard(String raw, String n, Session s, Context c, Engine e, String id, JsonObject card) {
         if (CONTROL_IDS.contains(id)) return controls(raw, n, s, c, e, id);
-        if (id.equals("simplify")) return simplify(raw, s, e);
+        if (id.equals("simplify")) return optimize(raw, s, e);
         if (id.equals("next_step")) return s.lastEntry != null && !text(s.lastEntry, "nextStep").isEmpty() ? output(text(s.lastEntry, "nextStep"), Route.ANSWER, id, s.lastQuestion) : local(e, id, raw);
         if (id.equals("session_recall")) return recall(raw, s);
         if (id.equals("held_info") || id.equals("held_switch")) return heldReply(raw, s, c);
@@ -503,7 +503,7 @@ public final class GlauxDialogueService implements AutoCloseable {
         return new Output(specific + " If that does not narrow it down, I can take the original issue and these observations to my study.", Route.ANSWER, List.of(), Gesture.NONE, "troubleshooting_" + s.diagnosticKind, original, entry);
     }
 
-    private Output simplify(String raw, Session s, Engine e) { if (s.lastEntry == null) return output("Which part would you like me to explain more simply?", Route.CLARIFY, "simplify", raw); String shortAnswer = text(s.lastEntry, "shortAnswer"); return output(shortAnswer.isEmpty() ? text(s.lastEntry, "answer").split("(?<=[.!?])\\s+")[0] : shortAnswer, Route.ANSWER, "simplify", s.lastQuestion); }
+    private Output optimize(String raw, Session s, Engine e) { if (s.lastEntry == null) return output("Which part would you like me to explain more simply?", Route.CLARIFY, "simplify", raw); String shortAnswer = text(s.lastEntry, "shortAnswer"); return output(shortAnswer.isEmpty() ? text(s.lastEntry, "answer").split("(?<=[.!?])\\s+")[0] : shortAnswer, Route.ANSWER, "simplify", s.lastQuestion); }
     private Output recall(String raw, Session s) { return output(s.lastQuestion.isEmpty() ? "We have not settled on a topic yet. Tell me what you are working on." : "We were discussing “" + s.lastQuestion + "”. " + (!s.pending.isEmpty() ? "That enquiry is still ready to take to my study." : "Would you like to carry on from there?"), Route.ANSWER, "session_recall", s.lastQuestion.isEmpty() ? raw : s.lastQuestion); }
     private Output unknown(String raw, Session s) { s.uncertaintyCount++; String origin = s.clarification != null ? s.clarification.question : raw; if (s.uncertaintyCount == 1 && s.clarification == null) return ask(s, "help", origin, "", "Let’s narrow that down. What kind of help are you looking for? You can choose a number or explain it in your own words.", options("Building design or styles|design", "Using a Collection mod or tool|use", "A technical problem|technical")); return handoff(origin, s, "I have not matched that reliably to my local notes. I can take the original enquiry and this exchange to my study so you do not have to start again."); }
     private Output handoff(String raw, Session s, String answer) { s.clarification = null; return output(answer, Route.HANDOFF, "website_handoff", raw); }

@@ -10,11 +10,9 @@
           "name": "daedalon:chrysonyx_aged_georgian_lantern"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

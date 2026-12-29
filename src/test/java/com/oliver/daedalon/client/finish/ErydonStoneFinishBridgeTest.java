@@ -39,6 +39,6 @@ class ErydonStoneFinishBridgeTest {
         public static boolean includes(String namespace, String path) {
             return namespace.equals("daedalon") && Preferences.active.values.containsKey(path);
         }
-        public static Level level(Settings settings, String path) { return settings.values.get(path); }
+        public static Level level(Settings properties, String path) { return properties.values.get(path); }
     }
 }

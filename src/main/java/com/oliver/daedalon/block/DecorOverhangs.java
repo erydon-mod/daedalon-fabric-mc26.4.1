@@ -3,19 +3,19 @@ package com.oliver.daedalon.block;
 import com.oliver.daedalon.glaux.GlauxBlock;
 import com.oliver.daedalon.mixin.DecorRaycastContext;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.EmptyBlockView;
-import net.minecraft.world.RaycastContext;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +23,7 @@ import java.util.function.UnaryOperator;
 
 /** Shares the sparse overhang lookup between Minecraft's ordered voxel ray and entity broadphase. */
 public final class DecorOverhangs {
-    public static final ThreadLocal<RaycastContext> CURRENT_RAY = new ThreadLocal<>();
+    public static final ThreadLocal<ClipContext> CURRENT_RAY = new ThreadLocal<>();
     private static final double EPSILON=1e-7;
     private DecorOverhangs() {}
 
@@ -37,45 +37,45 @@ public final class DecorOverhangs {
 
     // Chunk-load callbacks run before the chunk is available to world lookups.
     // Index the decoration's own geometry in local coordinates, including both shapes.
-    static Box bounds(BlockState state) {
-        Box box;
+    static AABB bounds(BlockState state) {
+        AABB box;
         var block = state.getBlock();
-        if (DecorAssemblyShapes.isAssembly(state)) box=DecorAssemblyShapes.bounds(EmptyBlockView.INSTANCE, BlockPos.ORIGIN, state);
-        else if (block instanceof FriezeBlock) box=new Box(-EPSILON,0,-EPSILON,1+EPSILON,1,1+EPSILON);
+        if (DecorAssemblyShapes.isAssembly(state)) box=DecorAssemblyShapes.bounds(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, state);
+        else if (block instanceof FriezeBlock) box=new AABB(-EPSILON,0,-EPSILON,1+EPSILON,1,1+EPSILON);
         else {
-            var outline = state.getOutlineShape(EmptyBlockView.INSTANCE, BlockPos.ORIGIN, ShapeContext.absent());
-            var collision = block.getCollisionShape(state, EmptyBlockView.INSTANCE, BlockPos.ORIGIN, ShapeContext.absent());
+            var outline = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
+            var collision = block.getCollisionShape(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
             if (outline.isEmpty() && collision.isEmpty()) return null;
-            box=outline.isEmpty() ? collision.getBoundingBox() : outline.getBoundingBox();
-            if (outline!=collision && !collision.isEmpty()) box=box.union(collision.getBoundingBox());
+            box=outline.isEmpty() ? collision.bounds() : outline.bounds();
+            if (outline!=collision && !collision.isEmpty()) box=box.minmax(collision.bounds());
         }
         return box!=null && (box.minX<0 || box.minY<0 || box.minZ<0 || box.maxX>1 || box.maxY>1 || box.maxZ>1) ? box : null;
     }
 
-    static boolean contains(BlockPos cell,Vec3d p) {
+    static boolean contains(BlockPos cell,Vec3 p) {
         return p.x>=cell.getX()-EPSILON && p.x<=cell.getX()+1+EPSILON
                 && p.y>=cell.getY()-EPSILON && p.y<=cell.getY()+1+EPSILON
                 && p.z>=cell.getZ()-EPSILON && p.z<=cell.getZ()+1+EPSILON;
     }
 
-    public static BlockHitResult closest(BlockView world,Vec3d start,Vec3d end,BlockPos cell,
-                                         BlockState current,BlockHitResult vanilla,RaycastContext context) {
+    public static BlockHitResult closest(BlockGetter world,Vec3 from,Vec3 end,BlockPos cell,
+                                         BlockState current,BlockHitResult vanilla,ClipContext context) {
         if (!(world instanceof FinialRaycast.IndexedWorld))
-            return LanternRaycast.closest(world,start,end,cell,current,vanilla);
+            return LanternRaycast.closest(world,from,end,cell,current,vanilla);
         var type=context==null ? null : ((DecorRaycastContext)context).daedalon$type();
-        if (type!=null && type!=RaycastContext.ShapeType.OUTLINE && type!=RaycastContext.ShapeType.COLLIDER) return vanilla;
+        if (type!=null && type!=ClipContext.Block.OUTLINE && type!=ClipContext.Block.COLLIDER) return vanilla;
         // A hit in a future DDA cell must wait until any intervening opaque block or fluid has been tested.
         BlockHitResult best=vanilla;
-        if (context!=null && best!=null && !contains(cell,best.getPos()) && (candidate(current) || current.getBlock() instanceof LanternPartBlock))
+        if (context!=null && best!=null && !contains(cell, best.getLocation()) && (candidate(current) || current.getBlock() instanceof LanternPartBlock))
             best=null;
-        return closestOwner(world,start,end,cell,current,best,context,FinialRaycast.owners(world,cell.asLong()),type);
+        return closestOwner(world,from,end,cell,current,best,context,FinialRaycast.owners(world,cell.asLong()),type);
     }
 
-    static BlockHitResult closestOwner(BlockView world, Vec3d start, Vec3d end, BlockPos cell,
-                                       BlockState current, BlockHitResult best, RaycastContext context,
-                                       long[] owners, RaycastContext.ShapeType traversal) {
+    static BlockHitResult closestOwner(BlockGetter world, Vec3 from, Vec3 end, BlockPos cell,
+                                       BlockState current, BlockHitResult best, ClipContext context,
+                                       long[] owners, ClipContext.Block traversal) {
         for (long key:owners) {
-            var owner=BlockPos.fromLong(key);
+            var owner=BlockPos.of(key);
             var state=world.getBlockState(owner);
             if (!candidate(state)) continue;
             boolean assembly=DecorAssemblyShapes.isAssembly(state);
@@ -85,26 +85,26 @@ public final class DecorOverhangs {
             if (assembly) {
                 origin=cell;
                 shape=DecorAssemblyShapes.part(world,owner,state,cell.getX()-owner.getX(),cell.getY()-owner.getY(),
-                        cell.getZ()-owner.getZ(),traversal!=RaycastContext.ShapeType.COLLIDER);
+                        cell.getZ()-owner.getZ(),traversal!=ClipContext.Block.COLLIDER);
             } else {
                 origin=owner;
-                shape=context==null ? state.getOutlineShape(world,owner) : context.getBlockShape(state,world,owner);
+                shape=context==null ? state.getShape(world,owner) : context.getBlockShape(state,world,owner);
             }
             if (shape.isEmpty()) continue;
-            var hit=shape.raycast(start,end,origin);
+            var hit=shape.clip(from,end,origin);
             // Direct shape queries have no traversal. Ordered rays must hit the current cell.
-            if (hit==null || traversal!=null && !contains(cell,hit.getPos())) continue;
+            if (hit==null || traversal!=null && !contains(cell, hit.getLocation())) continue;
             // Exact ties retain the actual resident block. Remaining owners are sorted by their stable coordinates.
-            if (best!=null && hit.getPos().squaredDistanceTo(start)>=best.getPos().squaredDistanceTo(start)) continue;
+            if (best!=null && hit.getLocation().distanceToSqr(from)>=best.getLocation().distanceToSqr(from)) continue;
             BlockPos target=target(world,state,owner,cell);
-            best=assembly ? new PartHit(hit,target,owner,cell.toImmutable()) : hit;
+            best=assembly ? new PartHit(hit,target,owner,cell.immutable()) : hit;
         }
         return best;
     }
 
-    private static BlockPos target(BlockView world,BlockState state,BlockPos owner,BlockPos cell) {
+    private static BlockPos target(BlockGetter world,BlockState state,BlockPos owner,BlockPos cell) {
         if ((state.getBlock() instanceof LanternBlock || state.getBlock() instanceof GlauxBlock) && cell.getY()!=owner.getY()) {
-            var part=owner.withY(cell.getY());
+            var part=owner.atY(cell.getY());
             if (DecorAssemblyShapes.isOwnedHelper(world.getBlockState(part),part,owner,state)) return part;
         }
         return owner;
@@ -114,41 +114,41 @@ public final class DecorOverhangs {
     public static final class PartHit extends BlockHitResult {
         private final BlockPos owner, cell;
         private PartHit(BlockHitResult hit,BlockPos target,BlockPos owner,BlockPos cell) {
-            super(hit.getPos(),hit.getSide(),target,hit.isInsideBlock());
+            super(hit.getLocation(),hit.getDirection(),target,hit.isInside());
             this.owner=owner;
             this.cell=cell;
         }
-        public VoxelShape outline(BlockView world) {
+        public VoxelShape outline(BlockGetter world) {
             return outline(world, UnaryOperator.identity());
         }
 
         /** Allows the renderer to cache the cell-local shape before translating it to the hit target. */
-        public VoxelShape outline(BlockView world, UnaryOperator<VoxelShape> displayShape) {
+        public VoxelShape outline(BlockGetter world, UnaryOperator<VoxelShape> displayShape) {
             var state=world.getBlockState(owner);
-            if (!DecorAssemblyShapes.isAssembly(state)) return VoxelShapes.empty();
-            BlockPos offset=cell.subtract(owner);
-            var shape=DecorAssemblyShapes.part(world,owner,state,offset.getX(),offset.getY(),offset.getZ(),true);
+            if (!DecorAssemblyShapes.isAssembly(state)) return Shapes.empty();
+            BlockPos move=cell.subtract(owner);
+            var shape=DecorAssemblyShapes.part(world,owner,state,move.getX(),move.getY(),move.getZ(),true);
             BlockPos relative=cell.subtract(getBlockPos());
-            return displayShape.apply(shape).offset(relative.getX(),relative.getY(),relative.getZ());
+            return displayShape.apply(shape).move(relative.getX(),relative.getY(),relative.getZ());
         }
     }
 
     public record Collision(BlockPos owner,VoxelShape shape) {}
 
-    public static List<Collision> collisions(BlockView world,Box box,ShapeContext context,boolean suffocation) {
+    public static List<Collision> collisions(BlockGetter world,AABB box,CollisionContext context,boolean suffocation) {
         var cells=FinialRaycast.intersecting(world,box);
         if (cells.isEmpty()) return List.of();
-        var query=VoxelShapes.cuboid(box);
+        var query=Shapes.create(box);
         var hits=new ArrayList<Collision>();
         var visited=new LongOpenHashSet();
         for (var entry:cells) {
-            var cell=BlockPos.fromLong(entry.pos());
-            var current=world instanceof World real && !real.isChunkLoaded(cell)
-                    ? net.minecraft.block.Blocks.AIR.getDefaultState() : world.getBlockState(cell);
+            var cell=BlockPos.of(entry.pos());
+            var current=world instanceof Level real && !real.hasChunkAt(cell)
+                    ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState() : world.getBlockState(cell);
             for (long key:entry.owners()) {
-                var owner=BlockPos.fromLong(key);
+                var owner=BlockPos.of(key);
                 var state=world.getBlockState(owner);
-                if (!candidate(state) || suffocation && !state.shouldSuffocate(world,owner)) continue;
+                if (!candidate(state) || suffocation && !state.isSuffocating(world,owner)) continue;
                 VoxelShape shape;
                 BlockPos origin;
                 if (DecorAssemblyShapes.isAssembly(state)) {
@@ -164,8 +164,8 @@ public final class DecorOverhangs {
                     shape=state.getCollisionShape(world,owner,context);
                 }
                 if (shape.isEmpty()) continue;
-                var absolute=shape.offset(origin.getX(),origin.getY(),origin.getZ());
-                if (VoxelShapes.matchesAnywhere(query,absolute,BooleanBiFunction.AND)) hits.add(new Collision(target(world,state,owner,cell),absolute));
+                var absolute=shape.move(origin.getX(),origin.getY(),origin.getZ());
+                if (Shapes.joinIsNotEmpty(query,absolute,BooleanOp.AND)) hits.add(new Collision(target(world,state,owner,cell),absolute));
             }
         }
         return hits;

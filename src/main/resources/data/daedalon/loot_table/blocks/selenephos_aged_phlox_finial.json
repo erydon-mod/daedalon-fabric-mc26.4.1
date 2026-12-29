@@ -10,11 +10,9 @@
           "name": "daedalon:selenephos_aged_phlox_finial"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

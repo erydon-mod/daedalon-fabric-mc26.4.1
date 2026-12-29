@@ -1,8 +1,8 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,7 +39,7 @@ final class FriezeWorldTransformTest {
             BlockPos pos=new BlockPos(n,n+1,n-1);
             Quad q=new Quad(.17F,.41F,.23F,face);
             var transform=FriezeWorldTransform.forBlock(steps,pos);
-            assertSame(transform,FriezeWorldTransform.forBlock(steps,pos.add(6,6,6)));
+            assertSame(transform,FriezeWorldTransform.forBlock(steps,pos.offset(6,6,6)));
             transform.transform(q.view);
             float x=q.position[0],y=q.position[1],z=q.position[2];
             double wx=pos.getX()+x,wy=pos.getY()+y,wz=pos.getZ()+z;
@@ -88,7 +88,7 @@ final class FriezeWorldTransformTest {
                 assertJoin(steps,face,pos,pos.east(),1,.41F,.5F,0,.41F,.5F);
             }
             if(face.getAxis().isHorizontal()) {
-                assertJoin(steps,face,pos,pos.up(),.17F,1,.23F,.17F,0,.23F);
+                assertJoin(steps,face,pos,pos.above(),.17F,1,.23F,.17F,0,.23F);
             } else {
                 assertJoin(steps,face,pos,pos.south(),.17F,.41F,1,.17F,.41F,0);
             }
@@ -111,7 +111,7 @@ final class FriezeWorldTransformTest {
         Direction sourceFace=worldFace;
         for(int i=0;i<steps;i++) {
             float previousX=x; x=z; z=-previousX;
-            if(sourceFace.getAxis().isHorizontal()) sourceFace=sourceFace.rotateYCounterclockwise();
+            if(sourceFace.getAxis().isHorizontal()) sourceFace=sourceFace.getCounterClockWise();
         }
         return new Quad(x+.5F,y,z+.5F,sourceFace);
     }

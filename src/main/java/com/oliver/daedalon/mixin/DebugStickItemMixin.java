@@ -23,20 +23,20 @@ import com.oliver.daedalon.block.LouterionBasinBlock;
 import com.oliver.daedalon.block.entity.FountainBasinBlockEntity;
 import com.oliver.daedalon.item.DaedalonDebugProperties;
 import com.oliver.daedalon.item.DecorRotationControl;
-import net.minecraft.component.type.DebugStickStateComponent;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.DebugStickItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.state.property.Property;
-import net.minecraft.state.property.Properties;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.WorldAccess;
+import net.minecraft.world.item.component.DebugStickState;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DebugStickItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LevelAccessor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -55,11 +55,11 @@ abstract class DebugStickItemMixin {
     private static final String WATERLOGGED_CONTROL = "waterlogged";
     private static final String FACING_CONTROL = "facing";
 
-    @Inject(method = "use", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "handleInteraction", at = @At("HEAD"), cancellable = true)
     private void daedalon$useOrderedRememberedProperty(
-            PlayerEntity player,
+            net.minecraft.server.level.ServerPlayer player,
             BlockState state,
-            WorldAccess world,
+            LevelAccessor world,
             BlockPos pos,
             boolean update,
             ItemStack stack,
@@ -77,7 +77,7 @@ abstract class DebugStickItemMixin {
             if (targetPos==null) { callback.setReturnValue(false); return; }
             targetState = world.getBlockState(targetPos);
             if (!(targetState.getBlock() instanceof CapitalBlock)
-                    || targetState.get(CapitalBlock.SIZE) != CapitalBlock.Size.DOUBLE) {
+                    || targetState.getValue(CapitalBlock.SIZE) != CapitalBlock.Size.DOUBLE) {
                 callback.setReturnValue(false);
                 return;
             }
@@ -109,10 +109,10 @@ abstract class DebugStickItemMixin {
             targetPos = com.oliver.daedalon.glaux.GlauxRegistry.basePos(world, targetPos);
             targetState = world.getBlockState(targetPos);
         }
-        if (!Daedalon.MOD_ID.equals(Registries.BLOCK.getId(targetState.getBlock()).getNamespace())) {
+        if (!Daedalon.MOD_ID.equals(BuiltInRegistries.BLOCK.getKey(targetState.getBlock()).getNamespace())) {
             return;
         }
-        if (!player.isCreativeLevelTwoOp()) {
+        if (!player.canUseGameMasterBlocks()) {
             callback.setReturnValue(false);
             return;
         }
@@ -123,7 +123,7 @@ abstract class DebugStickItemMixin {
                     player,
                     stack,
                     update,
-                    player.shouldCancelInteraction(),
+                    player.isSecondaryUseActive(),
                     world,
                     targetPos,
                     targetState,
@@ -137,11 +137,11 @@ abstract class DebugStickItemMixin {
         List<Property<?>> properties = DaedalonDebugProperties.ordered(targetState);
         String rememberedName = rememberedName(stack, targetState, state);
         Property<?> selected = DaedalonDebugProperties.selectControl(properties,
-                DaedalonDebugProperties.remembered(properties, rememberedName), update, player.shouldCancelInteraction());
+                DaedalonDebugProperties.remembered(properties, rememberedName), update, player.isSecondaryUseActive());
         if (selected == null) {
-            sendMessage(player, Text.translatable(
+            message(player, Component.translatable(
                     "item.minecraft.debug_stick.empty",
-                    Registries.BLOCK.getId(targetState.getBlock()).toString()
+                    BuiltInRegistries.BLOCK.getKey(targetState.getBlock()).toString()
             ));
             callback.setReturnValue(false);
             return;
@@ -149,7 +149,7 @@ abstract class DebugStickItemMixin {
         rememberProperty(stack, targetState, state, selected.getName());
 
         if (update) {
-            boolean backwards = player.shouldCancelInteraction();
+            boolean backwards = player.isSecondaryUseActive();
             BlockState updated;
             if (selected == FriezeBlock.MANUAL_CORNER) {
                 updated = FriezeBlock.cycleManualCorner(world, targetPos, targetState, backwards);
@@ -165,7 +165,7 @@ abstract class DebugStickItemMixin {
             }
             if (targetState.getBlock() instanceof FinialBlock finial
                     && selected == FinialBlock.SIZE
-                    && !finial.canPlaceAt(updated,world,targetPos)) {
+                    && !finial.canSurvive(updated,world,targetPos)) {
                 callback.setReturnValue(true);
                 return;
             }
@@ -182,7 +182,7 @@ abstract class DebugStickItemMixin {
                 return;
             }
             if (targetState.getBlock() instanceof LouterionBasinBlock basin
-                    && selected == LouterionBasinBlock.SIZE && !basin.canPlaceAt(updated, world, targetPos)) {
+                    && selected == LouterionBasinBlock.SIZE && !basin.canSurvive(updated, world, targetPos)) {
                 callback.setReturnValue(true);
                 return;
             }
@@ -195,15 +195,15 @@ abstract class DebugStickItemMixin {
                 callback.setReturnValue(true);
                 return;
             }
-            world.setBlockState(targetPos, updated, updated.getBlock() instanceof FriezeBlock
+            world.setBlock(targetPos, updated, updated.getBlock() instanceof FriezeBlock
                     || com.oliver.daedalon.glaux.GlauxRegistry.isGlaux(updated) ? 3 : 18);
-            sendMessage(player, Text.translatable(
+            message(player, Component.translatable(
                     "item.minecraft.debug_stick.update",
                     displayPropertyName(updated, selected),
                     displayValueName(updated, selected)
             ));
         } else {
-            sendMessage(player, Text.translatable(
+            message(player, Component.translatable(
                     "item.minecraft.debug_stick.select",
                     displayPropertyName(targetState, selected),
                     displayValueName(targetState, selected)
@@ -212,11 +212,11 @@ abstract class DebugStickItemMixin {
         callback.setReturnValue(true);
     }
 
-    private static void editFountain(PlayerEntity player,
+    private static void editFountain(Player player,
                                      ItemStack stack,
                                      boolean update,
                                      boolean backwards,
-                                     WorldAccess world,
+                                     LevelAccessor world,
                                      BlockPos pos,
                                      BlockState basinState,
                                      FountainBasinBlock basinBlock,
@@ -243,12 +243,12 @@ abstract class DebugStickItemMixin {
                         callback.setReturnValue(true);
                         return;
                     }
-                    replaced = world.setBlockState(pos, updated, 18);
+                    replaced = world.setBlock(pos, updated, 18);
                     updatedValue = valueName(updated, FountainBasinBlock.SIZE);
                 }
                 case RAISED_BASE_CONTROL -> {
                     BlockState updated = cycleState(basinState, FountainBasinBlock.RAISED_BASE, backwards);
-                    replaced = basinBlock.canChangeSize(world, pos, updated) && world.setBlockState(pos, updated, 18);
+                    replaced = basinBlock.canChangeSize(world, pos, updated) && world.setBlock(pos, updated, 18);
                     updatedValue = valueName(updated, FountainBasinBlock.RAISED_BASE);
                 }
                 case PLINTH_SIZE_CONTROL -> {
@@ -263,7 +263,7 @@ abstract class DebugStickItemMixin {
                             backwards
                     );
                     replaced = basin.replaceTierCount(updated);
-                    updatedValue = updated.asString();
+                    updatedValue = updated.getSerializedName();
                 }
                 case WATERLOGGED_CONTROL -> {
                     BlockState updated = cycleState(
@@ -272,7 +272,7 @@ abstract class DebugStickItemMixin {
                             backwards
                     );
                     replaced = basinBlock.canChangeSize(world, pos, updated)
-                            && world.setBlockState(pos, updated, 18);
+                            && world.setBlock(pos, updated, 18);
                     updatedValue = valueName(updated, FountainBasinBlock.WATERLOGGED);
                 }
                 case FACING_CONTROL -> {
@@ -289,13 +289,13 @@ abstract class DebugStickItemMixin {
                 callback.setReturnValue(true);
                 return;
             }
-            sendMessage(player, Text.translatable(
+            message(player, Component.translatable(
                     "item.minecraft.debug_stick.update",
                     selected,
                     updatedValue
             ));
         } else {
-            sendMessage(player, Text.translatable(
+            message(player, Component.translatable(
                     "item.minecraft.debug_stick.select",
                     selected,
                     fountainValueName(basinState, plinth, basin, selected)
@@ -305,29 +305,29 @@ abstract class DebugStickItemMixin {
     }
 
     private static String rememberedName(ItemStack stack, BlockState owner, BlockState clicked) {
-        String remembered = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT)
-                .copyNbt().getString(DaedalonDebugProperties.REMEMBERED_PROPERTY_NBT);
+        String remembered = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                .copyTag().getStringOr(DaedalonDebugProperties.REMEMBERED_PROPERTY_NBT, "");
         if (!remembered.isEmpty()) return remembered;
-        var vanilla = stack.getOrDefault(DataComponentTypes.DEBUG_STICK_STATE, DebugStickStateComponent.DEFAULT);
-        var property = vanilla.properties().get(owner.getRegistryEntry());
-        if (property == null) property = vanilla.properties().get(clicked.getRegistryEntry());
+        var vanilla = stack.getOrDefault(DataComponents.DEBUG_STICK_STATE, DebugStickState.EMPTY);
+        var property = vanilla.properties().get(owner.getBlock().builtInRegistryHolder());
+        if (property == null) property = vanilla.properties().get(clicked.getBlock().builtInRegistryHolder());
         return property == null ? "" : property.getName();
     }
 
     private static void rememberControl(ItemStack stack, String name) {
-        NbtComponent.set(DataComponentTypes.CUSTOM_DATA, stack,
+        CustomData.update(DataComponents.CUSTOM_DATA, stack,
                 tag -> tag.putString(DaedalonDebugProperties.REMEMBERED_PROPERTY_NBT, name));
     }
 
     private static void rememberProperty(ItemStack stack, BlockState owner, BlockState clicked, String name) {
         rememberControl(stack, name);
         // The vanilla component can only serialize properties declared on its target block.
-        var selection = stack.getOrDefault(DataComponentTypes.DEBUG_STICK_STATE, DebugStickStateComponent.DEFAULT);
-        var ownerProperty = owner.getBlock().getStateManager().getProperty(name);
-        var clickedProperty = clicked.getBlock().getStateManager().getProperty(name);
-        if (ownerProperty != null) selection = selection.with(owner.getRegistryEntry(), ownerProperty);
-        if (clickedProperty != null) selection = selection.with(clicked.getRegistryEntry(), clickedProperty);
-        stack.set(DataComponentTypes.DEBUG_STICK_STATE, selection);
+        var selection = stack.getOrDefault(DataComponents.DEBUG_STICK_STATE, DebugStickState.EMPTY);
+        var ownerProperty = owner.getBlock().getStateDefinition().getProperty(name);
+        var clickedProperty = clicked.getBlock().getStateDefinition().getProperty(name);
+        if (ownerProperty != null) selection = selection.withProperty(owner.getBlock().builtInRegistryHolder(), ownerProperty);
+        if (clickedProperty != null) selection = selection.withProperty(clicked.getBlock().builtInRegistryHolder(), clickedProperty);
+        stack.set(DataComponents.DEBUG_STICK_STATE, selection);
     }
 
     private static String rememberedFountainControl(String rememberedName, boolean hasPlinth) {
@@ -348,7 +348,7 @@ abstract class DebugStickItemMixin {
             case BASIN_SIZE_CONTROL -> valueName(basinState, FountainBasinBlock.SIZE);
             case RAISED_BASE_CONTROL -> valueName(basinState, FountainBasinBlock.RAISED_BASE);
             case PLINTH_SIZE_CONTROL -> valueName(plinth, PlinthBlock.SIZE);
-            case TIER_CONTROL -> basin.tierCount().asString();
+            case TIER_CONTROL -> basin.tierCount().getSerializedName();
             case WATERLOGGED_CONTROL -> valueName(
                     basinState,
                     FountainBasinBlock.WATERLOGGED
@@ -363,75 +363,75 @@ abstract class DebugStickItemMixin {
         if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT)
             return LanternBlock.withLight(state,DaedalonDebugProperties.cycle(DaedalonDebugProperties.orderedValues(LanternBlock.LIGHT),LanternBlock.light(state),backwards));
         if(state.getBlock() instanceof LanternBlock && property==LanternBlock.MOUNT)
-            return LanternBlock.withMount(state,DaedalonDebugProperties.cycle(DaedalonDebugProperties.orderedValues(LanternBlock.MOUNT),state.get(LanternBlock.MOUNT),backwards));
+            return LanternBlock.withMount(state,DaedalonDebugProperties.cycle(DaedalonDebugProperties.orderedValues(LanternBlock.MOUNT),state.getValue(LanternBlock.MOUNT),backwards));
         if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION)
             return HedraBlock.withOrientation(state,DaedalonDebugProperties.cycle(DaedalonDebugProperties.orderedValues(HedraBlock.ORIENTATION),HedraBlock.orientation(state),backwards));
-        if (property == Properties.HORIZONTAL_FACING && DecorRotationControl.appliesTo(state)) {
+        if (property == BlockStateProperties.HORIZONTAL_FACING && DecorRotationControl.appliesTo(state)) {
             return DecorRotationControl.cycle(state, backwards);
         }
-        Comparable current = state.get(property);
+        Comparable current = state.getValue(property);
         Comparable next = (Comparable) DaedalonDebugProperties.cycle(
                 DaedalonDebugProperties.orderedValues(property),
                 current,
                 backwards
         );
-        return state.with(property, next);
+        return state.setValue(property, next);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static String valueName(BlockState state, Property property) {
-        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT) return LanternBlock.light(state).asString();
-        if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION) return HedraBlock.orientation(state).asString();
-        return property.name(state.get(property));
+        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT) return LanternBlock.light(state).getSerializedName();
+        if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION) return HedraBlock.orientation(state).getSerializedName();
+        return property.getName(state.getValue(property));
     }
 
     private static Object displayPropertyName(BlockState state, Property<?> property) {
         if (state.getBlock() instanceof AnthophorosBlock && property == AnthophorosBlock.CONTENTS)
-            return Text.translatable("property.daedalon.planter_contents");
-        if (property == FriezeBlock.MANUAL_CORNER) return Text.translatable("property.daedalon.manual_corner");
-        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT) return Text.translatable("property.daedalon.lantern_light");
-        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.MOUNT) return Text.translatable("property.daedalon.lantern_mount");
-        if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION) return Text.translatable("property.daedalon.orientation");
-        if (property == Properties.HORIZONTAL_FACING && DecorRotationControl.appliesTo(state)) {
-            return Text.translatable("property.daedalon.orientation");
+            return Component.translatable("property.daedalon.planter_contents");
+        if (property == FriezeBlock.MANUAL_CORNER) return Component.translatable("property.daedalon.manual_corner");
+        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT) return Component.translatable("property.daedalon.lantern_light");
+        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.MOUNT) return Component.translatable("property.daedalon.lantern_mount");
+        if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION) return Component.translatable("property.daedalon.orientation");
+        if (property == BlockStateProperties.HORIZONTAL_FACING && DecorRotationControl.appliesTo(state)) {
+            return Component.translatable("property.daedalon.orientation");
         }
         if (state.getBlock() instanceof CapitalBlock) {
-            if (property == CapitalBlock.SIZE) return Text.translatable("property.daedalon.capital_size");
-            if (property.getName().equals("capital_orientation")) return Text.translatable("property.daedalon.capital_orientation");
+            if (property == CapitalBlock.SIZE) return Component.translatable("property.daedalon.capital_size");
+            if (property.getName().equals("capital_orientation")) return Component.translatable("property.daedalon.capital_orientation");
         }
         return property.getName();
     }
 
     private static Object displayValueName(BlockState state, Property<?> property) {
         if (state.getBlock() instanceof AnthophorosBlock && property == AnthophorosBlock.CONTENTS)
-            return Text.translatable("option.daedalon.planter.contents." + valueName(state, property));
+            return Component.translatable("option.daedalon.planter.contents." + valueName(state, property));
         if (property == FriezeBlock.MANUAL_CORNER) {
-            FriezeBlock.CornerMode mode = state.get(FriezeBlock.MANUAL_CORNER);
+            FriezeBlock.CornerMode mode = state.getValue(FriezeBlock.MANUAL_CORNER);
             String option = switch (mode) {
                 case AUTOMATIC -> "automatic";
                 case FIRST_FACE -> "first_face";
                 case SECOND_FACE -> "second_face";
                 case CORNER -> "corner";
             };
-            if (mode != FriezeBlock.CornerMode.AUTOMATIC && state.get(FriezeBlock.JOIN) == FriezeBlock.Join.STRAIGHT) {
+            if (mode != FriezeBlock.CornerMode.AUTOMATIC && state.getValue(FriezeBlock.JOIN) == FriezeBlock.Join.STRAIGHT) {
                 option = "locked";
             }
-            return Text.translatable("option.daedalon.manual_corner." + option);
+            return Component.translatable("option.daedalon.manual_corner." + option);
         }
-        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT) return Text.translatable("option.daedalon.lantern.light."+LanternBlock.light(state).asString());
-        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.MOUNT) return Text.translatable("option.daedalon.lantern.mount."+state.get(LanternBlock.MOUNT).asString());
-        if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION) return Text.translatable("option.daedalon.hedra.orientation."+valueName(state,property));
-        if (property == Properties.HORIZONTAL_FACING && DecorRotationControl.appliesTo(state)) {
-            return Text.translatable("option.daedalon.orientation." + DecorRotationControl.valueName(state));
+        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.LIGHT) return Component.translatable("option.daedalon.lantern.light."+LanternBlock.light(state).getSerializedName());
+        if(state.getBlock() instanceof LanternBlock && property==LanternBlock.MOUNT) return Component.translatable("option.daedalon.lantern.mount."+state.getValue(LanternBlock.MOUNT).getSerializedName());
+        if(state.getBlock() instanceof HedraBlock && property==HedraBlock.ORIENTATION) return Component.translatable("option.daedalon.hedra.orientation."+valueName(state,property));
+        if (property == BlockStateProperties.HORIZONTAL_FACING && DecorRotationControl.appliesTo(state)) {
+            return Component.translatable("option.daedalon.orientation." + DecorRotationControl.valueName(state));
         }
         if (state.getBlock() instanceof CapitalBlock) {
-            if (property == CapitalBlock.SIZE) return Text.translatable("option.daedalon.capital.size." + valueName(state, property));
-            if (property.getName().equals("capital_orientation")) return Text.translatable("option.daedalon.capital.orientation." + valueName(state, property));
+            if (property == CapitalBlock.SIZE) return Component.translatable("option.daedalon.capital.size." + valueName(state, property));
+            if (property.getName().equals("capital_orientation")) return Component.translatable("option.daedalon.capital.orientation." + valueName(state, property));
         }
         return valueName(state, property);
     }
 
-    private static void sendMessage(PlayerEntity player, Text message) {
-        ((ServerPlayerEntity) player).sendMessageToClient(message, true);
+    private static void message(Player player, Component message) {
+        ((ServerPlayer) player).sendSystemMessage(message, true);
     }
 }

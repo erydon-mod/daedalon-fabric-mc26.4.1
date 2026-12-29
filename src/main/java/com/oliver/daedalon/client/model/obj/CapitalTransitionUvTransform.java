@@ -1,13 +1,14 @@
 package com.oliver.daedalon.client.model.obj;
 
-import net.fabricmc.fabric.api.renderer.v1.mesh.MutableQuadView;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /** Cached, face-handed tile-unit projection for fitted capitals before blockSurface sprite baking. */
-final class CapitalTransitionUvTransform implements RenderContext.QuadTransform {
+final class CapitalTransitionUvTransform implements QuadTransform {
     private static final int MIN_HORIZONTAL_CELL = -4, MAX_HORIZONTAL_CELL = 5;
     private static final int MIN_VERTICAL_CELL = -3, MAX_VERTICAL_CELL = 2;
     private static final int HORIZONTAL_CELLS = MAX_HORIZONTAL_CELL - MIN_HORIZONTAL_CELL + 1;
@@ -55,14 +56,14 @@ final class CapitalTransitionUvTransform implements RenderContext.QuadTransform 
 
     /** UV-only metadata for a cached patch. Lighting face and terrain normals remain untouched. */
     static void markProjection(MutableQuadView quad, Direction face) {
-        for (int vertex = 0; vertex < 4; vertex++) quad.uv(vertex, -1 - face.getId(), -1);
+        for (int vertex = 0; vertex < 4; vertex++) quad.uv(vertex, -1 - face.get3DDataValue(), -1);
     }
 
     @Override public boolean transform(MutableQuadView quad) {
         Direction face = quad.nominalFace();
         float encoded = -quad.u(0) - 1;
         if (quad.v(0) == -1 && encoded >= 0 && encoded <= 5 && encoded == (int) encoded)
-            face = Direction.byId((int) encoded);
+            face = Direction.from3DDataValue((int) encoded);
         for (int vertex = 0; vertex < 4; vertex++) {
             float x = quad.x(vertex) - cellX, y = quad.y(vertex) - cellY, z = quad.z(vertex) - cellZ;
             // Capitals use blockSurface: its material transform supplies U/12 and V/6.

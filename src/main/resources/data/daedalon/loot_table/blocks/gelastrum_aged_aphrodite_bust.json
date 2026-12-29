@@ -10,11 +10,9 @@
           "name": "daedalon:gelastrum_aged_aphrodite_bust"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

@@ -1,7 +1,7 @@
 package com.oliver.daedalon.client.model.obj;
 
 import com.oliver.daedalon.block.UrnBlock;
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,16 +11,16 @@ import static org.junit.jupiter.api.Assertions.*;
 final class DiotaHandleUvTest {
     @Test void shippedHandlesStayInsideTheirSpriteAtEverySizeAndSheetPhase() throws Exception {
         var resources = MeshTestResources.packaged();
-        var def = ObjMeshDefinition.load(resources, Identifier.of("daedalon", "models/mesh/urn_diota.json"));
+        var def = ObjMeshDefinition.load(resources, Identifier.fromNamespaceAndPath("daedalon", "models/mesh/urn_diota.json"));
         var mesh = ObjMeshParser.parse(resources, def);
         assertEquals(DiotaHandleUv.TEXTURE, mesh.materialTextures().get("bronze_handles"));
         var layout = WorldTexturePhase.urnSurface();
         var mapper = new MeshTestResources.FaceMapper(def, mesh, MeshTestResources.transformed(def, mesh), layout);
         for (String stone : List.of("statue_spartan_promachos_aterzon", "statue_spartan_promachos_aterzon_aged")) {
-            assertEquals(1, DiotaHandleUv.tag(List.of(Identifier.of("daedalon", "block/" + stone), DiotaHandleUv.TEXTURE)));
+            assertEquals(1, DiotaHandleUv.tag(List.of(Identifier.fromNamespaceAndPath("daedalon", "block/" + stone), DiotaHandleUv.TEXTURE)));
         }
         for (String metal : List.of("bronze", "silver")) {
-            var wholeMetal = Identifier.of("daedalon", "block/" + metal);
+            var wholeMetal = Identifier.fromNamespaceAndPath("daedalon", "block/" + metal);
             assertEquals(-1, DiotaHandleUv.tag(List.of(wholeMetal, wholeMetal)));
         }
 
