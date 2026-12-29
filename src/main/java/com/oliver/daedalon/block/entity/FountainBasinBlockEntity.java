@@ -5,14 +5,12 @@ import com.oliver.daedalon.block.FountainBasinBlock;
 import com.oliver.daedalon.block.FountainBowlModel;
 import com.oliver.daedalon.block.PlinthBlock;
 import com.oliver.daedalon.registry.ModBlockEntities;
-import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.Codec;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -27,6 +25,9 @@ import java.util.List;
 
 /** Stores one controlling plinth and the number of automatic bowls above it. */
 public final class FountainBasinBlockEntity extends BlockEntity {
+    // Read the native representation first. Only old saves need the NBT key conversion.
+    static final Codec<BlockState> PLINTH_CODEC = BlockState.CODEC.withAlternative(
+            CompoundTag.CODEC, tag -> NbtUtils.readBlockState(BuiltInRegistries.BLOCK, currentStateTag(tag)));
     private static final String PLINTH_NBT = "Plinth";
     private static final String BOWL_COUNT_NBT = "BowlCount";
     private static final String LEGACY_COMPONENTS_NBT = "Components";
@@ -240,7 +241,7 @@ public final class FountainBasinBlockEntity extends BlockEntity {
         super.loadAdditional(nbt);
         plinthState = null;
         bowlCount = 0;
-        var savedPlinth = nbt.read(PLINTH_NBT, BlockState.CODEC);
+        var savedPlinth = nbt.read(PLINTH_NBT, PLINTH_CODEC);
         if (savedPlinth.isPresent()) {
             BlockState state = savedPlinth.get();
             if (state.getBlock() instanceof PlinthBlock plinth && plinth.supportsFountains()) {
@@ -262,11 +263,22 @@ public final class FountainBasinBlockEntity extends BlockEntity {
         }
     }
 
+    /** Nested block states written by 1.21.1 do not pass through vanilla world data fixes. */
+    static CompoundTag currentStateTag(CompoundTag source) {
+        if (source.contains("id") || !source.contains("Name")) {
+            return source;
+        }
+        CompoundTag current = new CompoundTag();
+        current.putString("id", source.getStringOr("Name", ""));
+        source.getCompound("Properties").ifPresent(properties -> current.put("properties", properties.copy()));
+        return current;
+    }
+
     private void readLegacyComponents(List<CompoundTag> components) {
         int legacyBowlCount = 0;
         for (int index = 0; index < components.size(); index++) {
-            CompoundTag component = components.get(index);
-            String name = component.getStringOr("Name", "");
+            CompoundTag component = currentStateTag(components.get(index));
+            String name = component.getStringOr("id", "");
             if (name.endsWith(LEGACY_GOTHIC_BOWL_SUFFIX)) {
                 if (plinthState != null) {
                     legacyBowlCount++;

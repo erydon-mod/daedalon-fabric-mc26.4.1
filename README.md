@@ -12,6 +12,11 @@ Daedalon uses native 16x textures. The unified ERYDON Collection 32x and
 Daedalon does not require or bundle Continuity: its detailed OBJ models already
 use a built-in world-aligned repeat-phase renderer.
 
+**Changed in 1.1.11**
+
+Fountain basins now read both saved 1.21.1 plinths and older component lists,
+preserving the plinth style, orientation, size and bowl count on upgrade.
+
 **Changed in 1.1.10**
 
 This branch uses Minecraft 26.4.1's item definitions and Fabric's current mesh
