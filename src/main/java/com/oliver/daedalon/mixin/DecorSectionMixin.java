@@ -1,7 +1,10 @@
 package com.oliver.daedalon.mixin;
 
 import com.oliver.daedalon.block.DecorOverhangs;
+import com.oliver.daedalon.block.EntasisColumnBlock;
+import com.oliver.daedalon.block.EntasisSectionUpdates;
 import com.oliver.daedalon.block.FinialRaycast;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -35,6 +38,10 @@ abstract class DecorSectionMixin implements FinialRaycast.Section {
     private void daedalon$changed(int x,int y,int z,BlockState next,boolean lock,CallbackInfoReturnable<BlockState> ci) {
         if (daedalon$world==null) return;
         var prior=ci.getReturnValue();
+        if (daedalon$world instanceof ServerLevel serverWorld
+                && (next.getBlock() instanceof EntasisColumnBlock || prior.getBlock() instanceof EntasisColumnBlock)) {
+            EntasisSectionUpdates.changed(serverWorld, daedalon$x + x, daedalon$y + y, daedalon$z + z);
+        }
         if (prior!=next && (DecorOverhangs.candidate(prior) || DecorOverhangs.candidate(next)))
             FinialRaycast.update(daedalon$world,new BlockPos(daedalon$x+x,daedalon$y+y,daedalon$z+z),next);
     }

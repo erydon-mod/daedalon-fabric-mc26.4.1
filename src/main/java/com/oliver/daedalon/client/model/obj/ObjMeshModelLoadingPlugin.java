@@ -128,9 +128,18 @@ public final class ObjMeshModelLoadingPlugin {
     public static void register() {
         PreparableModelLoadingPlugin.register((shared, executor) -> {
             var jobs = activeFamilies().stream().map(family -> load(family, shared.resourceManager(), executor)).toList();
+            return PreparedModels.collect(jobs);
+        }, ObjMeshModelLoadingPlugin::initialize);
+    }
+
+    /** Publish a complete immutable reload in registration order, independently of worker order. */
+    static final class PreparedModels {
+        private PreparedModels() {}
+
+        static <T> CompletableFuture<List<T>> collect(List<CompletableFuture<List<T>>> jobs) {
             return CompletableFuture.allOf(jobs.toArray(CompletableFuture[]::new))
                     .thenApply(ignored -> jobs.stream().flatMap(job -> job.join().stream()).toList());
-        }, ObjMeshModelLoadingPlugin::initialize);
+        }
     }
 
     public static List<String> blockIds() {

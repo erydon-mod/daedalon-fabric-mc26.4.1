@@ -18,6 +18,8 @@ repositories {
     maven { url = 'https://maven.terraformersmc.com/releases/' }
 }
 
+def nativeOnly = providers.gradleProperty('daedalonNativeOnly').map { it.toBoolean() }.getOrElse(false)
+
 dependencies {
     compileOnly('maven.modrinth:architectury-api:QlKFQWl8') { transitive = false }
     compileOnly('maven.modrinth:rei:xV4m3YdH') { transitive = false }
@@ -26,7 +28,7 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     compileOnly 'com.terraformersmc:modmenu:22.0.0-rc.3'
-    runtimeOnly 'com.terraformersmc:modmenu:22.0.0-rc.3'
+    if (!nativeOnly) runtimeOnly 'com.terraformersmc:modmenu:22.0.0-rc.3'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
     testImplementation "net.fabricmc:fabric-loader-junit:${loader_version}"
@@ -207,3 +209,51 @@ tasks.register('auditDaedalonJar', Exec) {
 tasks.named('check') { dependsOn tasks.named('testTextureDedupeTool') }
 tasks.named('build') { dependsOn tasks.named('auditDaedalonJar') }
 apply from: 'gradle/branding-validation.gradle'
+
+// Separate from the fast checks. Only this task sees the server test entry point.
+def testWorld
+def cleanTestWorld = tasks.register('cleanDecorTestWorld') {
+    doLast {
+        if (testWorld != null && testWorld.parentFile == file(System.getProperty('java.io.tmpdir')).canonicalFile
+                && testWorld.name.startsWith('daedalon-gametest-')) {
+            project.delete(testWorld)
+        }
+    }
+}
+tasks.register('verifyDecorEdits', JavaExec) {
+    group = 'verification'
+    finalizedBy cleanTestWorld
+    description = 'Verify linked owner edits and entasis section updates on a disposable server.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.test.runtimeClasspath + files('src/gametest/resources')
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
+    args 'nogui'
+    maxHeapSize = '2400m'
+    jvmArgs '-XX:ActiveProcessorCount=3'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'fabric-api.gametest', 'true'
+    def report = layout.buildDirectory.file('test-results/decor-edits/result.xml')
+    systemProperty 'fabric-api.gametest.report-file', report.get().asFile.absolutePath
+    doFirst {
+        report.get().asFile.parentFile.mkdirs()
+        java.nio.file.Files.deleteIfExists(report.get().asFile.toPath())
+        testWorld = java.nio.file.Files.createTempDirectory('daedalon-gametest-').toFile().canonicalFile
+        workingDir testWorld
+        new File(testWorld, 'server.properties').text = 'server-ip=127.0.0.1\nserver-port=0\n'
+    }
+    doLast {
+        def cases = new groovy.xml.XmlSlurper().parse(report.get().asFile).depthFirst().findAll { it.name() == 'testcase' }
+        def expected = [
+            'daedalon_gametest:entasis_game_tests_editor_replacement',
+            'daedalon_gametest:entasis_game_tests_editor_undo',
+            'daedalon_gametest:linked_edit_game_test_lantern_owner'
+        ]
+        // Vanilla also registers its own sentinel in the server suite.
+        expected.add('minecraft:always_pass')
+        if (cases.collect { it.@name.text() }.sort() != expected
+                || cases.any { it.failure.size() || it.error.size() || it.skipped.size() }) {
+            throw new GradleException("Unexpected result in ${report.get().asFile}")
+        }
+    }
+}

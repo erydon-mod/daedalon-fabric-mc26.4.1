@@ -32,6 +32,7 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
     public static final class State extends BlockEntityRenderState {
         GlauxHeadMeshes meshes;
         GlauxRig rig;
+        DecorSurfaceLighting lighting;
         double distance;
         float facing, yaw, pitch, roll;
     }
@@ -51,8 +52,10 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
         state.pitch = pose == null ? 0 : pose.pitch(tickDelta, time);
         state.roll = pose == null ? 0 : pose.roll(time);
         try (var lighting = DecorSurfaceLighting.acquire((net.minecraft.client.multiplayer.ClientLevel) entity.getLevel(), state.blockPos)) {
-            int headLight = lighting.uniformLight(GlauxBlockEntity.HEAD_RENDER_BOUNDS);
-            if (headLight >= 0) state.lightCoords = DecorSurfaceLighting.brighter(state.lightCoords, headLight);
+            var bounds = GlauxBlockEntity.HEAD_RENDER_BOUNDS.inflate(.5);
+            int headLight = lighting.uniformLight(bounds);
+            state.lighting = headLight < 0 ? lighting.snapshot(bounds) : null;
+            if (headLight >= 0) state.lightCoords = DecorSurfaceLighting.withLocalBlockLight(state.lightCoords, headLight);
         }
     }
 
@@ -67,6 +70,7 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
     private final Matrix4f partPose = new Matrix4f();
     private final Matrix4f renderMatrix = new Matrix4f();
     private final Vector3f localVertex = new Vector3f();
+    private final Vector3f localNormal = new Vector3f();
     private final Matrix3f headNormal=new Matrix3f(),partNormal=new Matrix3f();
     public GlauxBlockEntityRenderer(BlockEntityRendererProvider.Context context) { }
     private void render(State state, PoseStack.Pose matrices, VertexConsumer consumer) {
@@ -89,7 +93,7 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
                     partNormal.rotate(angle, axis);
                 }
                 renderMatrix.set(matrices.pose()).mul(partPose);
-                emit(consumer, part.vertices(), null, state.lightCoords, false);
+                emit(consumer, part.vertices(), state.lighting, state.lightCoords, false);
         }
     }
     void emit(VertexConsumer out, float[] data, DecorSurfaceLighting lighting, int nativeLight, boolean triangles) {
@@ -102,7 +106,9 @@ public final class GlauxBlockEntityRenderer implements BlockEntityRenderer<Glaux
             // In quad mode each OBJ triangle emits its final corner twice. Reuse that light sample.
             if (lighting != null && (x != previousX || y != previousY || z != previousZ)) {
                 partPose.transformPosition(x, y, z, localVertex);
-                light = DecorSurfaceLighting.brighter(nativeLight, lighting.lightAt(localVertex.x, localVertex.y, localVertex.z));
+                partPose.transformDirection(nx, ny, nz, localNormal);
+                light = DecorSurfaceLighting.withLocalBlockLight(nativeLight, lighting.surfaceLightAt(
+                        localVertex.x, localVertex.y, localVertex.z, localNormal.x, localNormal.y, localNormal.z));
                 previousX = x;
                 previousY = y;
                 previousZ = z;
